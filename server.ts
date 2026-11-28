@@ -330,10 +330,10 @@ async function startServer() {
 
   app.use(express.json({ limit: '32kb' }));
 
-  // Global per-IP API rate limit
+  // Global per-IP API rate limit (generous ceiling for shared NAT/campus networks)
   app.use('/api', (req: Request, res: Response, next: NextFunction) => {
     const clientIp = req.ip || 'unknown';
-    const check = globalApiLimiter.isLimited(clientIp, 60 * 1000, 120);
+    const check = globalApiLimiter.isLimited(clientIp, 60 * 1000, 600);
     if (check.limited) {
       res.setHeader('Retry-After', String(check.retryAfterSec));
       res.status(429).json({ error: 'Too many requests. Please slow down briefly.' });
@@ -395,6 +395,12 @@ async function startServer() {
       }
     });
 
+    const keepalive = setInterval(() => {
+      if (!res.writableEnded && !controller.signal.aborted) {
+        res.write(': keepalive\n\n');
+      }
+    }, 4000);
+
     try {
       await prepared.run((evt) => {
         if (!res.writableEnded && !controller.signal.aborted) {
@@ -414,6 +420,7 @@ async function startServer() {
         );
       }
     } finally {
+      clearInterval(keepalive);
       if (!res.writableEnded) {
         res.end();
       }

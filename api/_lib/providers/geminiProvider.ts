@@ -2,6 +2,7 @@ import process from 'node:process';
 import { GoogleGenAI, ThinkingLevel } from '@google/genai';
 import {
   AIProvider,
+  ChatTurn,
   GroundingSource,
   isSafeHttpUrl,
   ProviderCallError,
@@ -14,11 +15,79 @@ function getGeminiApiKey(): string | null {
   return key;
 }
 
-function classifyGeminiError(err: unknown): ProviderCallError {
+// Cooldown circuit-breakers so failing endpoints don't stall 1000+ users on every request
+let searchCooldownUntil = 0;
+let hydrogenCooldownUntil = 0;
+
+const SEARCH_COOLDOWN_MS = 10 * 60 * 1000;
+const HYDROGEN_COOLDOWN_MS = 3 * 60 * 1000;
+const HYDROGEN_ATTEMPT_TIMEOUT_MS = 6000;
+const LITE_ATTEMPT_TIMEOUT_MS = 18000;
+
+export function resetGeminiCooldownsForTests(): void {
+  searchCooldownUntil = 0;
+  hydrogenCooldownUntil = 0;
+}
+
+function shouldUseWebSearch(messages: ChatTurn[]): boolean {
+  const latest = messages[messages.length - 1]?.content?.toLowerCase() ?? '';
+  return /\b(today|yesterday|tonight|latest|current|currently|news|price|prices|weather|forecast|score|scores|live|recent|recently|update|updates|2025|2026|who won|won the|release date|stock|exchange rate)\b/i.test(
+    latest
+  );
+}
+
+function createAttemptSignal(
+  parentSignal: AbortSignal,
+  timeoutMs: number
+): { signal: AbortSignal; timedOut: () => boolean; cleanup: () => void } {
+  const controller = new AbortController();
+  let didTimeout = false;
+
+  const onParentAbort = () => controller.abort();
+  if (parentSignal.aborted) {
+    controller.abort();
+  } else {
+    parentSignal.addEventListener('abort', onParentAbort, { once: true });
+  }
+
+  const timer = setTimeout(() => {
+    didTimeout = true;
+    controller.abort();
+  }, timeoutMs);
+
+  return {
+    signal: controller.signal,
+    timedOut: () => didTimeout,
+    cleanup: () => {
+      clearTimeout(timer);
+      parentSignal.removeEventListener('abort', onParentAbort);
+    },
+  };
+}
+
+function sleep(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    if (signal.aborted) {
+      resolve();
+      return;
+    }
+    const timer = setTimeout(resolve, ms);
+    signal.addEventListener(
+      'abort',
+      () => {
+        clearTimeout(timer);
+        resolve();
+      },
+      { once: true }
+    );
+  });
+}
+
+function classifyGeminiError(err: unknown, timedOut = false): ProviderCallError {
   if (err instanceof ProviderCallError) return err;
   const status = (err as { status?: number })?.status;
   const raw = err instanceof Error ? err.message : String(err ?? '');
-  if (/abort|timed out|timeout/i.test(raw)) {
+  if (timedOut || /abort|timed out|timeout/i.test(raw)) {
     return new ProviderCallError('Gemini request timed out.', 'timeout', true);
   }
   if (
@@ -68,22 +137,57 @@ export const geminiProvider: AIProvider = {
       parts: [{ text: m.content }],
     }));
 
-    const attempts: Array<{ model: string; useSearch: boolean }> = [
-      { model: 'gemini-4-hydrogen', useSearch: true },
-      { model: 'gemini-4-hydrogen', useSearch: false },
-      { model: 'gemini-3.1-flash-lite', useSearch: false },
-    ];
+    const now = Date.now();
+    const wantSearch = shouldUseWebSearch(messages) && now >= searchCooldownUntil;
+    const allowHydrogen = now >= hydrogenCooldownUntil;
+
+    const attempts: Array<{ model: string; useSearch: boolean; timeoutMs: number }> = [];
+    if (allowHydrogen) {
+      if (wantSearch) {
+        attempts.push({
+          model: 'gemini-4-hydrogen',
+          useSearch: true,
+          timeoutMs: HYDROGEN_ATTEMPT_TIMEOUT_MS,
+        });
+      }
+      attempts.push({
+        model: 'gemini-4-hydrogen',
+        useSearch: false,
+        timeoutMs: HYDROGEN_ATTEMPT_TIMEOUT_MS,
+      });
+    }
+    // Always include fast, high-throughput fallback + one quick retry on transient blips
+    attempts.push({
+      model: 'gemini-3.1-flash-lite',
+      useSearch: false,
+      timeoutMs: LITE_ATTEMPT_TIMEOUT_MS,
+    });
+    attempts.push({
+      model: 'gemini-3.1-flash-lite',
+      useSearch: false,
+      timeoutMs: LITE_ATTEMPT_TIMEOUT_MS,
+    });
 
     let lastErr: unknown;
 
-    for (const attempt of attempts) {
+    for (let i = 0; i < attempts.length; i++) {
+      const attempt = attempts[i];
       if (signal.aborted) {
         throw new ProviderCallError('Request aborted.', 'timeout', false);
+      }
+
+      // Brief jittered backoff before retrying the same fallback model
+      if (i > 0 && attempts[i - 1].model === attempt.model) {
+        await sleep(350 + Math.floor(Math.random() * 300), signal);
+        if (signal.aborted) {
+          throw new ProviderCallError('Request aborted.', 'timeout', false);
+        }
       }
 
       const seenUrls = new Set<string>();
       const collectedSources: GroundingSource[] = [];
       let emittedAny = false;
+      const scoped = createAttemptSignal(signal, attempt.timeoutMs);
 
       try {
         const stream = await ai.models.generateContentStream({
@@ -95,7 +199,7 @@ export const geminiProvider: AIProvider = {
             ...(attempt.model === 'gemini-4-hydrogen'
               ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }
               : {}),
-            abortSignal: signal,
+            abortSignal: scoped.signal,
           },
         });
 
@@ -129,23 +233,34 @@ export const geminiProvider: AIProvider = {
           }
         }
 
+        scoped.cleanup();
         if (collectedSources.length > 0) {
           onSources(collectedSources.slice(0, 5));
         }
         return;
       } catch (err) {
+        const didTimeout = scoped.timedOut();
+        scoped.cleanup();
         lastErr = err;
 
         if (emittedAny || signal.aborted) {
-          throw classifyGeminiError(err);
+          throw classifyGeminiError(err, didTimeout);
         }
 
-        const classified = classifyGeminiError(err);
-        // If auth failed outright, no point trying another Gemini model with the same key
+        const classified = classifyGeminiError(err, didTimeout);
         if (classified.code === 'bad_key') {
           throw classified;
         }
-        // Otherwise (e.g. grounding quota 429 or transient 503), try the next Gemini fallback
+
+        // Trip short cooldowns so thousands of visitors route immediately to working models
+        if (attempt.useSearch && classified.code === 'quota') {
+          searchCooldownUntil = Date.now() + SEARCH_COOLDOWN_MS;
+        } else if (
+          attempt.model === 'gemini-4-hydrogen' &&
+          (classified.code === 'quota' || classified.code === 'timeout' || classified.code === 'upstream')
+        ) {
+          hydrogenCooldownUntil = Date.now() + HYDROGEN_COOLDOWN_MS;
+        }
       }
     }
 

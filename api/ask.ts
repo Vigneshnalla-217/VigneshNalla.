@@ -39,6 +39,12 @@ export async function POST(request: Request): Promise<Response> {
         }
       };
 
+      const keepalive = setInterval(() => {
+        if (!controller.signal.aborted) {
+          send(': keepalive\n\n');
+        }
+      }, 4000);
+
       try {
         await prepared.run((evt) => send(formatSseChunk(evt)), controller.signal);
       } catch {
@@ -52,6 +58,7 @@ export async function POST(request: Request): Promise<Response> {
           })
         );
       } finally {
+        clearInterval(keepalive);
         try {
           streamController.close();
         } catch {

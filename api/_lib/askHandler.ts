@@ -9,8 +9,8 @@ export const askRateLimiter = new SlidingWindowRateLimiter(5000);
 const FRIENDLY_BUSY_MESSAGE =
   "I'm busy right now. Please try again in a minute, or email Vignesh.";
 
-const CACHE_TTL_MS = 5 * 60 * 1000;
-const MAX_CACHE_ENTRIES = 120;
+const CACHE_TTL_MS = 15 * 60 * 1000;
+const MAX_CACHE_ENTRIES = 500;
 
 interface CachedAskReply {
   answer: string;
@@ -20,6 +20,7 @@ interface CachedAskReply {
 }
 
 const askCache = new Map<string, CachedAskReply>();
+const inFlightCacheable = new Map<string, Promise<CachedAskReply | null>>();
 
 // Global daily quota cap to protect API spend under heavy visitor traffic
 let dailyCounter = {
@@ -29,7 +30,7 @@ let dailyCounter = {
 
 function getDailyAskCap(): number {
   const raw = Number(process.env.ASK_DAILY_LIMIT);
-  return Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : 500;
+  return Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : 10000;
 }
 
 function consumeDailyQuota(): boolean {
@@ -169,7 +170,8 @@ export function prepareAskRequest(
   rawBody: Record<string, unknown>,
   clientIp: string
 ): PreparedAskResult {
-  const perIp = askRateLimiter.isLimited(clientIp, 10 * 60 * 1000, 15);
+  const maxPerWindow = clientIp === 'unknown' ? 200 : 40;
+  const perIp = askRateLimiter.isLimited(clientIp, 10 * 60 * 1000, maxPerWindow);
   if (perIp.limited) {
     return {
       kind: 'http-error',
@@ -177,7 +179,7 @@ export function prepareAskRequest(
       headers: { 'Retry-After': String(perIp.retryAfterSec) },
       body: {
         error:
-          "You've reached the limit of 15 messages per 10 minutes. Please wait a moment, or email Vignesh directly.",
+          "You've reached the temporary rate limit. Please wait a moment, or email Vignesh directly.",
       },
     };
   }
@@ -203,32 +205,37 @@ export function prepareAskRequest(
     };
   }
 
-  // Cache identical standalone or short-context questions to conserve provider quota
+  // Cache identical standalone or short-context questions to conserve provider quota under high load
   const cacheEligible = parsed.messages.length <= 2;
   const cacheKey = cacheEligible
     ? parsed.messages
-        .map((m) => `${m.role}:${m.content.toLowerCase().replace(/\s+/g, ' ')}`)
+        .map((m) => `${m.role}:${m.content.toLowerCase().replace(/\s+/g, ' ').trim()}`)
         .join('|')
     : '';
+
+  const replayCached = async (
+    cached: CachedAskReply,
+    emit: (evt: AskSseEvent) => void,
+    signal: AbortSignal
+  ) => {
+    emit({ event: 'meta', data: { provider: cached.providerId, cached: true } });
+    const words = cached.answer.match(/\S+\s*/g) ?? [cached.answer];
+    for (let i = 0; i < words.length; i += 3) {
+      if (signal.aborted) return;
+      emit({ event: 'token', data: { text: words.slice(i, i + 3).join('') } });
+    }
+    if (cached.sources.length > 0) {
+      emit({ event: 'sources', data: { sources: cached.sources } });
+    }
+    emit({ event: 'done', data: { ok: true } });
+  };
 
   if (cacheEligible) {
     const cached = askCache.get(cacheKey);
     if (cached && cached.expiresAt > Date.now()) {
       return {
         kind: 'stream',
-        async run(emit, signal) {
-          emit({ event: 'meta', data: { provider: cached.providerId, cached: true } });
-          // Replay smoothly in small chunks so UX matches live streaming
-          const words = cached.answer.match(/\S+\s*/g) ?? [cached.answer];
-          for (let i = 0; i < words.length; i += 3) {
-            if (signal.aborted) return;
-            emit({ event: 'token', data: { text: words.slice(i, i + 3).join('') } });
-          }
-          if (cached.sources.length > 0) {
-            emit({ event: 'sources', data: { sources: cached.sources } });
-          }
-          emit({ event: 'done', data: { ok: true } });
-        },
+        run: (emit, signal) => replayCached(cached, emit, signal),
       };
     }
   }
@@ -250,51 +257,102 @@ export function prepareAskRequest(
   return {
     kind: 'stream',
     async run(emit, signal) {
-      let emittedSources: GroundingSource[] = [];
-
-      const result = await runProviderChainStream({
-        systemInstruction,
-        messages: parsed.messages.slice(-10),
-        clientSignal: signal,
-        onMeta: (providerId) => {
-          emit({ event: 'meta', data: { provider: providerId, cached: false } });
-        },
-        onToken: (text) => {
-          emit({ event: 'token', data: { text } });
-        },
-        onSources: (sources) => {
-          emittedSources = sources;
-          emit({ event: 'sources', data: { sources } });
-        },
-      });
-
-      if (signal.aborted) {
-        return;
+      if (cacheEligible) {
+        const pending = inFlightCacheable.get(cacheKey);
+        if (pending) {
+          const shared = await pending;
+          if (signal.aborted) return;
+          if (shared) {
+            await replayCached(shared, emit, signal);
+            return;
+          }
+        }
       }
 
-      if (result.ok) {
-        if (cacheEligible && result.fullText.trim().length > 0) {
-          if (askCache.size >= MAX_CACHE_ENTRIES) {
-            const oldest = askCache.keys().next().value;
-            if (oldest) askCache.delete(oldest);
-          }
-          askCache.set(cacheKey, {
+      let emittedSources: GroundingSource[] = [];
+      let resolveInFlight: ((val: CachedAskReply | null) => void) | undefined;
+      let sharedController: AbortController | undefined;
+
+      if (cacheEligible && !inFlightCacheable.has(cacheKey)) {
+        sharedController = new AbortController();
+        const inFlightPromise = new Promise<CachedAskReply | null>((res) => {
+          resolveInFlight = res;
+        });
+        inFlightCacheable.set(cacheKey, inFlightPromise);
+      }
+
+      const activeSignal = sharedController ? sharedController.signal : signal;
+
+      try {
+        const result = await runProviderChainStream({
+          systemInstruction,
+          messages: parsed.messages.slice(-10),
+          clientSignal: activeSignal,
+          onMeta: (providerId) => {
+            if (!signal.aborted) {
+              emit({ event: 'meta', data: { provider: providerId, cached: false } });
+            }
+          },
+          onToken: (text) => {
+            if (!signal.aborted) {
+              emit({ event: 'token', data: { text } });
+            }
+          },
+          onSources: (sources) => {
+            emittedSources = sources;
+            if (!signal.aborted) {
+              emit({ event: 'sources', data: { sources } });
+            }
+          },
+        });
+
+        if (result.ok) {
+          const entry: CachedAskReply = {
             answer: result.fullText,
             sources: emittedSources,
             providerId: result.providerId || 'ai',
             expiresAt: Date.now() + CACHE_TTL_MS,
+          };
+          if (cacheEligible && result.fullText.trim().length > 0) {
+            if (askCache.size >= MAX_CACHE_ENTRIES) {
+              const oldest = askCache.keys().next().value;
+              if (oldest) askCache.delete(oldest);
+            }
+            askCache.set(cacheKey, entry);
+          }
+          resolveInFlight?.(entry);
+          if (!signal.aborted) {
+            emit({ event: 'done', data: { ok: true } });
+          }
+        } else {
+          resolveInFlight?.(null);
+          if (!signal.aborted) {
+            emit({
+              event: 'error',
+              data: {
+                error: FRIENDLY_BUSY_MESSAGE,
+                canRetry: true,
+                partial: result.partialOnFailure,
+              },
+            });
+          }
+        }
+      } catch {
+        resolveInFlight?.(null);
+        if (!signal.aborted) {
+          emit({
+            event: 'error',
+            data: {
+              error: FRIENDLY_BUSY_MESSAGE,
+              canRetry: true,
+              partial: false,
+            },
           });
         }
-        emit({ event: 'done', data: { ok: true } });
-      } else {
-        emit({
-          event: 'error',
-          data: {
-            error: FRIENDLY_BUSY_MESSAGE,
-            canRetry: true,
-            partial: result.partialOnFailure,
-          },
-        });
+      } finally {
+        if (sharedController) {
+          inFlightCacheable.delete(cacheKey);
+        }
       }
     },
   };

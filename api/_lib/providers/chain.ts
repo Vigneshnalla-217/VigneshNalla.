@@ -5,8 +5,8 @@ import { AIProvider, ChatTurn, GroundingSource, ProviderCallError } from './type
 
 const PROVIDERS: readonly AIProvider[] = [geminiProvider, openaiProvider, anthropicProvider];
 
-const DEFAULT_PROVIDER_TIMEOUT_MS = 20000;
-const RETRY_BACKOFF_MS = 450;
+const DEFAULT_PROVIDER_TIMEOUT_MS = 26000;
+const RETRY_BACKOFF_MS = 350;
 
 export function getConfiguredProvidersStatus(): {
   providers: { gemini: boolean; openai: boolean; anthropic: boolean };
