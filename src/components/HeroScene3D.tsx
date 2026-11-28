@@ -8,14 +8,13 @@ const _dummy = new THREE.Object3D();
 
 export function HeroScene3D() {
   const containerRef = useRef<HTMLDivElement>(null);
-  const { reducedMotion, isCompactViewport } = useDeviceCapabilities();
+  const { reducedMotion, isCompactViewport, isLowSpec } = useDeviceCapabilities();
   const [webglFailed, setWebglFailed] = useState(false);
 
   useEffect(() => {
     const container = containerRef.current;
-    if (!container || reducedMotion) return;
+    if (!container || reducedMotion || isLowSpec) return;
 
-    // Probe for software WebGL once before renderer setup
     const isSoftwareGl = (() => {
       try {
         const probeCanvas = document.createElement('canvas');
@@ -31,10 +30,15 @@ export function HeroScene3D() {
       }
     })();
 
+    if (isSoftwareGl) {
+      setWebglFailed(true);
+      return;
+    }
+
     let renderer: THREE.WebGLRenderer;
     try {
       renderer = new THREE.WebGLRenderer({
-        antialias: !isSoftwareGl,
+        antialias: true,
         alpha: true,
         powerPreference: 'high-performance',
       });
@@ -47,7 +51,7 @@ export function HeroScene3D() {
     const height = container.clientHeight || window.innerHeight;
 
     renderer.setSize(width, height);
-    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.15;
@@ -59,13 +63,11 @@ export function HeroScene3D() {
     const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 100);
     camera.position.set(0, 0.2, isCompactViewport ? 9.5 : 7.8);
 
-    // Studio environment reflection for metallic and crystal materials
     const pmremGenerator = new THREE.PMREMGenerator(renderer);
     const envTexture = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
     scene.environment = envTexture;
     pmremGenerator.dispose();
 
-    // Three-point warm/cool lighting rig
     const hemiLight = new THREE.HemisphereLight(0x9272ff, 0x100c16, 0.9);
     scene.add(hemiLight);
 
@@ -81,12 +83,10 @@ export function HeroScene3D() {
     violetLight.position.set(4, 3, -2);
     scene.add(violetLight);
 
-    // Composite multi-part 3D sculpture (shifted slightly to frame behind hero composition)
     const sculpture = new THREE.Group();
     sculpture.position.set(isCompactViewport ? 0 : 1.35, isCompactViewport ? 0.5 : 0.05, -0.8);
     scene.add(sculpture);
 
-    // Part 1: Inner faceted crystal core
     const coreGeo = new THREE.IcosahedronGeometry(0.95, 0);
     const coreMat = new THREE.MeshPhysicalMaterial({
       color: 0xff557f,
@@ -100,7 +100,6 @@ export function HeroScene3D() {
     const coreMesh = new THREE.Mesh(coreGeo, coreMat);
     sculpture.add(coreMesh);
 
-    // Part 2: Outer wireframe geometric cage
     const cageGeo = new THREE.OctahedronGeometry(1.42, 0);
     const cageMat = new THREE.MeshStandardMaterial({
       color: 0x9272ff,
@@ -111,8 +110,7 @@ export function HeroScene3D() {
     const cageMesh = new THREE.Mesh(cageGeo, cageMat);
     sculpture.add(cageMesh);
 
-    // Part 3 & 4: Precision beveled orbital rings
-    const ring1Geo = new THREE.TorusGeometry(2.05, 0.045, 20, 96);
+    const ring1Geo = new THREE.TorusGeometry(2.05, 0.045, 20, 84);
     const ring1Mat = new THREE.MeshStandardMaterial({
       color: 0xf5f1f7,
       metalness: 0.92,
@@ -123,7 +121,7 @@ export function HeroScene3D() {
     ring1.rotation.y = Math.PI * 0.12;
     sculpture.add(ring1);
 
-    const ring2Geo = new THREE.TorusGeometry(2.48, 0.032, 16, 96);
+    const ring2Geo = new THREE.TorusGeometry(2.48, 0.032, 16, 84);
     const ring2Mat = new THREE.MeshStandardMaterial({
       color: 0xc44d9e,
       metalness: 0.88,
@@ -134,7 +132,6 @@ export function HeroScene3D() {
     ring2.rotation.z = Math.PI * 0.22;
     sculpture.add(ring2);
 
-    // Part 5-7: Orbiting polyhedral data nodes attached to rings
     const nodeGeo = new THREE.OctahedronGeometry(0.14, 0);
     const nodeMatCrimson = new THREE.MeshStandardMaterial({
       color: 0xff557f,
@@ -163,8 +160,7 @@ export function HeroScene3D() {
     node3.position.set(0, 2.48, 0);
     ring2.add(node3);
 
-    // Instanced subtle particle field
-    const particleCount = isCompactViewport ? 65 : 130;
+    const particleCount = isCompactViewport ? 40 : 75;
     const particleGeo = new THREE.OctahedronGeometry(0.035, 0);
     const particleMat = new THREE.MeshBasicMaterial({
       color: 0xffffff,
@@ -183,8 +179,8 @@ export function HeroScene3D() {
       const px = (Math.random() - 0.5) * 14;
       const py = (Math.random() - 0.5) * 8;
       const pz = (Math.random() - 0.5) * 6 - 1.5;
-      const scale = 0.6 + Math.random() * 1.2;
-      particleSeeds.push({ x: px, y: py, z: pz, speed: 0.3 + Math.random() * 0.6, scale });
+      const scale = 0.6 + Math.random() * 1.1;
+      particleSeeds.push({ x: px, y: py, z: pz, speed: 0.28 + Math.random() * 0.55, scale });
 
       _dummy.position.set(px, py, pz);
       _dummy.scale.setScalar(scale);
@@ -200,7 +196,6 @@ export function HeroScene3D() {
     particles.computeBoundingSphere();
     scene.add(particles);
 
-    // Pointer parallax target
     let targetPointerX = 0;
     let targetPointerY = 0;
     let smoothPointerX = 0;
@@ -219,48 +214,23 @@ export function HeroScene3D() {
       camera.aspect = nextW / nextH;
       camera.updateProjectionMatrix();
       renderer.setSize(nextW, nextH);
-      renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
     };
     window.addEventListener('resize', onResize, { passive: true });
 
+    let contextLostCount = 0;
     let contextLost = false;
-    const onContextLost = (e: Event) => {
-      e.preventDefault();
-      contextLost = true;
-    };
-    const onContextRestored = () => {
-      contextLost = false;
-    };
-    renderer.domElement.addEventListener('webglcontextlost', onContextLost);
-    renderer.domElement.addEventListener('webglcontextrestored', onContextRestored);
-
-    const clock = new THREE.Clock();
+    let isTabVisible = typeof document === 'undefined' ? true : !document.hidden;
+    let isInViewport = true;
     let frameId = 0;
     let disposed = false;
+    const clock = new THREE.Clock();
 
-    function afterDraw(cb: () => void) {
-      const gl = renderer.getContext() as WebGL2RenderingContext;
-      const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
-      gl.flush();
-      const poll = () => {
-        if (disposed) return;
-        const state = sync && gl.getSyncParameter(sync, gl.SYNC_STATUS);
-        if (state === gl.UNSIGNALED) {
-          frameId = window.setTimeout(poll, 5);
-        } else {
-          if (sync) gl.deleteSync(sync);
-          frameId = window.setTimeout(cb, 80);
-        }
-      };
-      frameId = window.setTimeout(poll, 5);
-    }
+    const shouldRun = () => !disposed && !contextLost && isTabVisible && isInViewport;
 
-    function tick() {
-      if (disposed) return;
-      if (contextLost) {
-        frameId = requestAnimationFrame(tick);
-        return;
-      }
+    const tick = () => {
+      frameId = 0;
+      if (!shouldRun()) return;
 
       const delta = Math.min(clock.getDelta(), 0.05);
       const elapsed = clock.getElapsedTime();
@@ -295,23 +265,63 @@ export function HeroScene3D() {
       particles.instanceMatrix.needsUpdate = true;
 
       renderer.render(scene, camera);
+      frameId = requestAnimationFrame(tick);
+    };
 
-      if (isSoftwareGl) {
-        afterDraw(tick);
-      } else {
+    const ensureLoop = () => {
+      if (shouldRun() && frameId === 0) {
+        clock.getDelta();
         frameId = requestAnimationFrame(tick);
+      } else if (!shouldRun() && frameId !== 0) {
+        cancelAnimationFrame(frameId);
+        frameId = 0;
       }
+    };
+
+    const onVisibilityChange = () => {
+      isTabVisible = !document.hidden;
+      ensureLoop();
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
+    let observer: IntersectionObserver | null = null;
+    if (typeof IntersectionObserver !== 'undefined') {
+      observer = new IntersectionObserver(
+        (entries) => {
+          isInViewport = Boolean(entries[0]?.isIntersecting);
+          ensureLoop();
+        },
+        { threshold: 0.02 }
+      );
+      observer.observe(container);
     }
 
-    if (!isSoftwareGl) {
-      renderer.compile(scene, camera);
-    }
-    tick();
+    const onContextLost = (e: Event) => {
+      e.preventDefault();
+      contextLostCount += 1;
+      contextLost = true;
+      ensureLoop();
+      if (contextLostCount > 1) {
+        setWebglFailed(true);
+      }
+    };
+    const onContextRestored = () => {
+      if (contextLostCount <= 1) {
+        contextLost = false;
+        ensureLoop();
+      }
+    };
+    renderer.domElement.addEventListener('webglcontextlost', onContextLost);
+    renderer.domElement.addEventListener('webglcontextrestored', onContextRestored);
+
+    renderer.compile(scene, camera);
+    ensureLoop();
 
     return () => {
       disposed = true;
-      cancelAnimationFrame(frameId);
-      clearTimeout(frameId);
+      if (frameId) cancelAnimationFrame(frameId);
+      observer?.disconnect();
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('resize', onResize);
       renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
@@ -330,6 +340,7 @@ export function HeroScene3D() {
       nodeMatViolet.dispose();
       particleGeo.dispose();
       particleMat.dispose();
+      particles.dispose();
       envTexture.dispose();
       renderer.dispose();
 
@@ -337,18 +348,10 @@ export function HeroScene3D() {
         container.removeChild(renderer.domElement);
       }
     };
-  }, [reducedMotion, isCompactViewport]);
+  }, [reducedMotion, isCompactViewport, isLowSpec]);
 
-  if (reducedMotion || webglFailed) {
-    return (
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 overflow-hidden"
-      >
-        <div className="absolute top-1/4 right-1/4 h-80 w-80 rounded-full bg-[#FF557F]/12 blur-[120px]" />
-        <div className="absolute bottom-1/4 left-1/4 h-80 w-80 rounded-full bg-[#9272FF]/14 blur-[120px]" />
-      </div>
-    );
+  if (reducedMotion || isLowSpec || webglFailed) {
+    return null;
   }
 
   return (

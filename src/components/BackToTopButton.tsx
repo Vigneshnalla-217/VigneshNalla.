@@ -34,7 +34,7 @@ export function BackToTopButton() {
           exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 12 }}
           transition={{ duration: 0.2 }}
           aria-label="Back to top"
-          className="fixed right-5 bottom-5 z-40 inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[#FF557F]/45 bg-[#100C16]/95 text-[#F5F1F7] shadow-[0_10px_30px_rgba(0,0,0,0.65)] transition-colors hover:bg-[#FF557F] hover:text-[#09070D] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF557F]"
+          className="fixed right-5 bottom-20 z-40 inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[#FF557F]/45 bg-[var(--vn-surface)]/95 text-[var(--vn-ink)] shadow-[0_10px_30px_rgba(0,0,0,0.35)] transition-colors hover:bg-[#FF557F] hover:text-[#09070D] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF557F]"
         >
           <ArrowUp className="h-4 w-4" />
         </motion.button>

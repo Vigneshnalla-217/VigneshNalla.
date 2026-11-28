@@ -2,8 +2,10 @@ import { useEffect, useState } from 'react';
 import { Menu, X } from 'lucide-react';
 import { motion } from 'motion/react';
 import { portfolioConfig } from '../data/portfolioConfig';
+import { useDeviceCapabilities } from '../hooks/useDeviceCapabilities';
 
 export function Navbar() {
+  const { reducedMotion } = useDeviceCapabilities();
   const [activeSection, setActiveSection] = useState<string>('home');
   const [scrolled, setScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -20,6 +22,7 @@ export function Navbar() {
   }, []);
 
   useEffect(() => {
+    if (typeof IntersectionObserver === 'undefined') return;
     const sectionIds = portfolioConfig.navigation.map((n) => n.id);
     const elements = sectionIds
       .map((id) => document.getElementById(id))
@@ -36,7 +39,7 @@ export function Navbar() {
           setActiveSection(visible[0].target.id);
         }
       },
-      { rootMargin: '-30% 0px -55% 0px', threshold: [0.1, 0.35, 0.6] }
+      { rootMargin: '-28% 0px -55% 0px', threshold: [0.1, 0.35, 0.6] }
     );
 
     elements.forEach((el) => observer.observe(el));
@@ -47,7 +50,7 @@ export function Navbar() {
     setMobileMenuOpen(false);
     const target = document.getElementById(id);
     if (target) {
-      target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      target.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'start' });
     }
   };
 
@@ -55,52 +58,25 @@ export function Navbar() {
     <header
       className={`fixed top-0 inset-x-0 z-40 transition-colors duration-200 ${
         scrolled
-          ? 'bg-[#09070D]/90 border-b border-white/[0.08] backdrop-blur-md'
+          ? 'bg-[var(--vn-canvas)]/92 border-b border-[var(--vn-border)] md:backdrop-blur-md'
           : 'bg-transparent border-b border-transparent'
       }`}
     >
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-6 px-4 sm:px-8 2xl:max-w-7xl">
-        {/* Zone 1: Animated VN Brand Mark */}
+      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-8 px-4 sm:px-8 2xl:max-w-7xl">
+        {/* Zone 1: Brand Wordmark */}
         <a
           href="#home"
           onClick={(e) => {
             e.preventDefault();
             scrollToSection('home');
           }}
-          className="group inline-flex items-center gap-1.5 font-display text-xl font-bold tracking-tight whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#FF557F]"
-          aria-label="Vignesh Nalla Home"
+          className="font-display text-lg font-extrabold tracking-tight text-[var(--vn-ink)] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#FF557F]"
         >
-          <svg
-            viewBox="0 0 42 28"
-            className="h-6 w-9 transition-transform duration-200 group-hover:scale-105"
-            fill="none"
-          >
-            <defs>
-              <linearGradient id="nav-vn-grad" x1="2" y1="2" x2="40" y2="26" gradientUnits="userSpaceOnUse">
-                <stop offset="0%" stopColor="#FF557F" />
-                <stop offset="50%" stopColor="#C44D9E" />
-                <stop offset="100%" stopColor="#9272FF" />
-              </linearGradient>
-            </defs>
-            <path
-              d="M4 5L11.5 23L19 5"
-              stroke="url(#nav-vn-grad)"
-              strokeWidth="3"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-            <path
-              d="M24 23V5L37 23V5"
-              stroke="url(#nav-vn-grad)"
-              strokeWidth="3"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
+          Vignesh Nalla
         </a>
 
-        {/* Zone 2: Primary Nav Links */}
-        <nav aria-label="Primary Navigation" className="hidden lg:flex items-center gap-4 xl:gap-6">
+        {/* Zone 2: 4 Clean Single-Line Nav Links */}
+        <nav aria-label="Primary Navigation" className="hidden md:flex items-center gap-7">
           {primaryLinks.map((item) => {
             const isActive = activeSection === item.id;
             return (
@@ -111,8 +87,10 @@ export function Navbar() {
                   e.preventDefault();
                   scrollToSection(item.id);
                 }}
-                className={`relative py-1 text-[13px] xl:text-sm font-medium transition-colors duration-150 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#FF557F] ${
-                  isActive ? 'text-[#F5F1F7]' : 'text-[#A69EAC] hover:text-[#F5F1F7]'
+                className={`relative py-1 text-sm font-medium transition-colors duration-150 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#FF557F] ${
+                  isActive
+                    ? 'text-[var(--vn-ink)]'
+                    : 'text-[var(--vn-muted)] hover:text-[var(--vn-ink)]'
                 }`}
               >
                 {item.label}
@@ -128,7 +106,7 @@ export function Navbar() {
           })}
         </nav>
 
-        {/* Zone 3: Single Primary Action + Mobile Menu Trigger */}
+        {/* Zone 3: Single Primary Action + Mobile Drawer Trigger */}
         <div className="flex items-center gap-3 shrink-0">
           <a
             href="#contact"
@@ -136,10 +114,10 @@ export function Navbar() {
               e.preventDefault();
               scrollToSection('contact');
             }}
-            className={`hidden lg:inline-flex items-center justify-center rounded-lg px-4 py-2 text-sm font-semibold transition-all duration-150 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF557F] ${
+            className={`hidden md:inline-flex min-h-[40px] items-center justify-center rounded-lg px-4 py-2 text-sm font-semibold transition-all duration-150 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF557F] ${
               activeSection === 'contact'
                 ? 'bg-[#FF557F] text-[#09070D]'
-                : 'border border-[#FF557F]/45 bg-[#FF557F]/12 text-[#F5F1F7] hover:bg-[#FF557F] hover:text-[#09070D]'
+                : 'border border-[#FF557F]/45 bg-[#FF557F]/12 text-[var(--vn-ink)] hover:bg-[#FF557F] hover:text-[#09070D]'
             }`}
           >
             Contact
@@ -148,7 +126,7 @@ export function Navbar() {
           <button
             type="button"
             onClick={() => setMobileMenuOpen((prev) => !prev)}
-            className="inline-flex lg:hidden h-10 w-10 items-center justify-center rounded-lg border border-white/10 bg-[#100C16] text-[#F5F1F7] hover:border-[#FF557F]/50 focus-visible:outline-2 focus-visible:outline-[#FF557F]"
+            className="inline-flex md:hidden h-11 w-11 items-center justify-center rounded-lg border border-[var(--vn-border)] bg-[var(--vn-surface)] text-[var(--vn-ink)] hover:border-[#FF557F]/50 focus-visible:outline-2 focus-visible:outline-[#FF557F]"
             aria-expanded={mobileMenuOpen}
             aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
           >
@@ -157,11 +135,11 @@ export function Navbar() {
         </div>
       </div>
 
-      {/* Mobile & Tablet Navigation Drawer */}
+      {/* Mobile Navigation Drawer */}
       {mobileMenuOpen && (
         <nav
           aria-label="Mobile Navigation"
-          className="lg:hidden border-t border-white/[0.08] bg-[#09070D]/95 px-5 py-4 backdrop-blur-lg"
+          className="md:hidden border-t border-[var(--vn-border)] bg-[var(--vn-canvas)]/98 px-4 py-4 shadow-xl"
         >
           <div className="flex flex-col gap-1">
             {portfolioConfig.navigation.map((item) => {
@@ -174,10 +152,10 @@ export function Navbar() {
                     e.preventDefault();
                     scrollToSection(item.id);
                   }}
-                  className={`flex min-h-[44px] items-center justify-between rounded-lg px-3 text-base font-medium transition-colors ${
+                  className={`flex min-h-[44px] items-center justify-between rounded-lg px-3.5 text-base font-medium transition-colors ${
                     isActive
-                      ? 'bg-[#100C16] text-[#FF557F]'
-                      : 'text-[#A69EAC] hover:bg-[#100C16]/60 hover:text-[#F5F1F7]'
+                      ? 'bg-[var(--vn-surface)] text-[#FF557F]'
+                      : 'text-[var(--vn-muted)] hover:bg-[var(--vn-surface)] hover:text-[var(--vn-ink)]'
                   }`}
                 >
                   <span>{item.label}</span>

@@ -1,4 +1,4 @@
-import { FormEvent, useState } from 'react';
+import { FormEvent, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import {
   AlertCircle,
@@ -22,14 +22,37 @@ type SubmitState =
   | { status: 'fallback'; message: string }
   | { status: 'error'; message: string };
 
+interface FieldErrors {
+  name?: string;
+  email?: string;
+  subject?: string;
+  message?: string;
+}
+
 export function ContactSection() {
   const { reducedMotion } = useDeviceCapabilities();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [subject, setSubject] = useState('');
   const [message, setMessage] = useState('');
+  // Offscreen honeypot field for bot filtering
+  const [website, setWebsite] = useState('');
+  const formStartedAtRef = useRef<number>(Date.now());
+
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [submitState, setSubmitState] = useState<SubmitState>({ status: 'idle' });
   const [copied, setCopied] = useState(false);
+
+  const validateFields = (): FieldErrors => {
+    const errors: FieldErrors = {};
+    if (name.trim().length < 2) errors.name = 'Enter at least 2 characters.';
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim())) {
+      errors.email = 'Enter a valid email address.';
+    }
+    if (subject.trim().length < 2) errors.subject = 'Enter a short subject.';
+    if (message.trim().length < 10) errors.message = 'Write at least 10 characters.';
+    return errors;
+  };
 
   const buildMailtoHref = () => {
     const mailSubject = subject.trim() || `Portfolio Inquiry from ${name.trim() || 'Visitor'}`;
@@ -61,23 +84,10 @@ export function ContactSection() {
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
 
-    if (name.trim().length < 2) {
-      setSubmitState({ status: 'error', message: 'Please enter your name (at least 2 characters).' });
-      return;
-    }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim())) {
-      setSubmitState({ status: 'error', message: 'Please enter a valid email address.' });
-      return;
-    }
-    if (subject.trim().length < 2) {
-      setSubmitState({ status: 'error', message: 'Please enter a subject.' });
-      return;
-    }
-    if (message.trim().length < 10) {
-      setSubmitState({
-        status: 'error',
-        message: 'Please write a message of at least 10 characters.',
-      });
+    const errors = validateFields();
+    setFieldErrors(errors);
+    if (Object.keys(errors).length > 0) {
+      setSubmitState({ status: 'error', message: 'Please fix the highlighted fields above.' });
       return;
     }
 
@@ -92,6 +102,8 @@ export function ContactSection() {
           email: email.trim(),
           subject: subject.trim(),
           message: message.trim(),
+          website,
+          formStartedAt: formStartedAtRef.current,
         }),
       });
 
@@ -106,6 +118,18 @@ export function ContactSection() {
         setEmail('');
         setSubject('');
         setMessage('');
+        setFieldErrors({});
+        formStartedAtRef.current = Date.now();
+        return;
+      }
+
+      if (response.status === 429) {
+        setSubmitState({
+          status: 'error',
+          message:
+            data?.error ||
+            'Too many contact attempts from this connection. Please wait a bit or email directly below.',
+        });
         return;
       }
 
@@ -139,10 +163,10 @@ export function ContactSection() {
   };
 
   return (
-    <section id="contact" className="relative py-20 sm:py-28">
+    <section id="contact" className="relative py-20 sm:py-24">
       <div className="mx-auto max-w-6xl px-4 sm:px-8 2xl:max-w-7xl">
         <SectionHeader
-          index="08"
+          index="05"
           eyebrow="Contact"
           title={portfolioConfig.contact.heading}
           description={portfolioConfig.contact.subheading}
@@ -153,17 +177,16 @@ export function ContactSection() {
           <motion.div
             initial={reducedMotion ? false : { opacity: 0, y: 18 }}
             whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, amount: 0.25 }}
+            viewport={{ once: true, amount: 0.2 }}
             transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
             className="space-y-4 lg:col-span-5"
           >
-            {/* Email Card */}
-            <div className="rounded-2xl border border-white/[0.1] bg-[#100C16]/90 p-6">
-              <div className="flex items-center gap-3 text-sm font-medium text-[#A69EAC]">
+            <div className="rounded-2xl border border-[var(--vn-border)] bg-[var(--vn-surface)] p-6">
+              <div className="flex items-center gap-3 text-sm font-medium text-[var(--vn-muted)]">
                 <Mail className="h-4 w-4 text-[#FF557F]" />
                 <span>Email</span>
               </div>
-              <p className="mt-2 font-display text-lg font-semibold text-[#F5F1F7] break-all">
+              <p className="mt-2 font-display text-lg font-semibold text-[var(--vn-ink)] break-all">
                 {portfolioConfig.social.email}
               </p>
               <a
@@ -175,20 +198,19 @@ export function ContactSection() {
               </a>
             </div>
 
-            {/* GitHub Card */}
-            <div className="rounded-2xl border border-white/[0.1] bg-[#100C16]/90 p-6">
-              <div className="flex items-center gap-3 text-sm font-medium text-[#A69EAC]">
+            <div className="rounded-2xl border border-[var(--vn-border)] bg-[var(--vn-surface)] p-6">
+              <div className="flex items-center gap-3 text-sm font-medium text-[var(--vn-muted)]">
                 <Github className="h-4 w-4 text-[#9272FF]" />
                 <span>GitHub</span>
               </div>
-              <p className="mt-2 font-display text-lg font-semibold text-[#F5F1F7]">
+              <p className="mt-2 font-display text-lg font-semibold text-[var(--vn-ink)]">
                 @{portfolioConfig.social.githubHandle}
               </p>
               <a
                 href={portfolioConfig.social.githubUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="mt-4 inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-[#9272FF]/45 bg-[#9272FF]/12 px-5 py-2.5 text-xs font-semibold text-[#F5F1F7] transition-colors hover:bg-[#9272FF]/25 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#9272FF]"
+                className="mt-4 inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-[#9272FF]/45 bg-[#9272FF]/12 px-5 py-2.5 text-xs font-semibold text-[var(--vn-ink)] transition-colors hover:bg-[#9272FF]/25 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#9272FF]"
               >
                 <Github className="h-3.5 w-3.5" />
                 <span>Visit GitHub</span>
@@ -196,20 +218,19 @@ export function ContactSection() {
               </a>
             </div>
 
-            {/* Instagram Card */}
-            <div className="rounded-2xl border border-white/[0.1] bg-[#100C16]/90 p-6">
-              <div className="flex items-center gap-3 text-sm font-medium text-[#A69EAC]">
+            <div className="rounded-2xl border border-[var(--vn-border)] bg-[var(--vn-surface)] p-6">
+              <div className="flex items-center gap-3 text-sm font-medium text-[var(--vn-muted)]">
                 <Instagram className="h-4 w-4 text-[#C44D9E]" />
                 <span>Instagram</span>
               </div>
-              <p className="mt-2 font-display text-lg font-semibold text-[#F5F1F7]">
+              <p className="mt-2 font-display text-lg font-semibold text-[var(--vn-ink)]">
                 {portfolioConfig.social.instagramHandle}
               </p>
               <a
                 href={portfolioConfig.social.instagramUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="mt-4 inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-white/15 bg-[#09070D] px-5 py-2.5 text-xs font-semibold text-[#F5F1F7] transition-colors hover:border-[#C44D9E]/60 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#C44D9E]"
+                className="mt-4 inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-[var(--vn-border)] bg-[var(--vn-canvas)] px-5 py-2.5 text-xs font-semibold text-[var(--vn-ink)] transition-colors hover:border-[#C44D9E]/60 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#C44D9E]"
               >
                 <Instagram className="h-3.5 w-3.5 text-[#C44D9E]" />
                 <span>Follow Instagram</span>
@@ -222,25 +243,39 @@ export function ContactSection() {
           <motion.div
             initial={reducedMotion ? false : { opacity: 0, y: 18 }}
             whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, amount: 0.25 }}
+            viewport={{ once: true, amount: 0.2 }}
             transition={{ duration: 0.45, delay: 0.08, ease: [0.16, 1, 0.3, 1] }}
             className="lg:col-span-7"
           >
             <form
               onSubmit={handleSubmit}
               noValidate
-              className="rounded-2xl border border-white/[0.1] bg-[#100C16]/90 p-6 sm:p-8"
+              className="rounded-2xl border border-[var(--vn-border)] bg-[var(--vn-surface)] p-6 sm:p-8"
             >
-              <h3 className="font-display text-xl font-semibold text-[#F5F1F7]">
+              <h3 className="font-display text-xl font-semibold text-[var(--vn-ink)]">
                 Send a Message
               </h3>
-              <p className="mt-1 text-sm text-[#A69EAC]">
+              <p className="mt-1 text-sm text-[var(--vn-muted)]">
                 Fill out the form below to send a message directly or open it in your email app.
               </p>
 
+              {/* Offscreen Bot Honeypot Field */}
+              <div className="sr-only" aria-hidden="true">
+                <label htmlFor="contact-website">Leave this blank</label>
+                <input
+                  id="contact-website"
+                  name="website"
+                  type="text"
+                  tabIndex={-1}
+                  autoComplete="off"
+                  value={website}
+                  onChange={(e) => setWebsite(e.target.value)}
+                />
+              </div>
+
               <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
-                  <label htmlFor="contact-name" className="block text-xs font-medium text-[#A69EAC]">
+                  <label htmlFor="contact-name" className="block text-xs font-medium text-[var(--vn-muted)]">
                     Name
                   </label>
                   <input
@@ -249,14 +284,20 @@ export function ContactSection() {
                     type="text"
                     required
                     value={name}
-                    onChange={(e) => setName(e.target.value)}
+                    onChange={(e) => {
+                      setName(e.target.value);
+                      if (fieldErrors.name) setFieldErrors((p) => ({ ...p, name: undefined }));
+                    }}
                     placeholder="Your name"
-                    className="mt-1.5 w-full rounded-xl border border-white/12 bg-[#09070D] px-4 py-3 text-base sm:text-sm text-[#F5F1F7] placeholder:text-[#A69EAC]/50 focus:border-[#FF557F] focus:outline-none"
+                    className="mt-1.5 w-full rounded-xl border border-[var(--vn-border)] bg-[var(--vn-canvas)] px-4 py-3 text-base sm:text-sm text-[var(--vn-ink)] placeholder:text-[var(--vn-muted)]/60 focus:border-[#FF557F] focus:outline-none"
                   />
+                  {fieldErrors.name && (
+                    <p className="mt-1 text-xs text-[#FF557F]">{fieldErrors.name}</p>
+                  )}
                 </div>
 
                 <div>
-                  <label htmlFor="contact-email" className="block text-xs font-medium text-[#A69EAC]">
+                  <label htmlFor="contact-email" className="block text-xs font-medium text-[var(--vn-muted)]">
                     Email
                   </label>
                   <input
@@ -265,15 +306,21 @@ export function ContactSection() {
                     type="email"
                     required
                     value={email}
-                    onChange={(e) => setEmail(e.target.value)}
+                    onChange={(e) => {
+                      setEmail(e.target.value);
+                      if (fieldErrors.email) setFieldErrors((p) => ({ ...p, email: undefined }));
+                    }}
                     placeholder="you@example.com"
-                    className="mt-1.5 w-full rounded-xl border border-white/12 bg-[#09070D] px-4 py-3 text-base sm:text-sm text-[#F5F1F7] placeholder:text-[#A69EAC]/50 focus:border-[#9272FF] focus:outline-none"
+                    className="mt-1.5 w-full rounded-xl border border-[var(--vn-border)] bg-[var(--vn-canvas)] px-4 py-3 text-base sm:text-sm text-[var(--vn-ink)] placeholder:text-[var(--vn-muted)]/60 focus:border-[#9272FF] focus:outline-none"
                   />
+                  {fieldErrors.email && (
+                    <p className="mt-1 text-xs text-[#FF557F]">{fieldErrors.email}</p>
+                  )}
                 </div>
               </div>
 
               <div className="mt-4">
-                <label htmlFor="contact-subject" className="block text-xs font-medium text-[#A69EAC]">
+                <label htmlFor="contact-subject" className="block text-xs font-medium text-[var(--vn-muted)]">
                   Subject
                 </label>
                 <input
@@ -282,14 +329,20 @@ export function ContactSection() {
                   type="text"
                   required
                   value={subject}
-                  onChange={(e) => setSubject(e.target.value)}
+                  onChange={(e) => {
+                    setSubject(e.target.value);
+                    if (fieldErrors.subject) setFieldErrors((p) => ({ ...p, subject: undefined }));
+                  }}
                   placeholder="Project idea, collaboration, or hello"
-                  className="mt-1.5 w-full rounded-xl border border-white/12 bg-[#09070D] px-4 py-3 text-base sm:text-sm text-[#F5F1F7] placeholder:text-[#A69EAC]/50 focus:border-[#FF557F] focus:outline-none"
+                  className="mt-1.5 w-full rounded-xl border border-[var(--vn-border)] bg-[var(--vn-canvas)] px-4 py-3 text-base sm:text-sm text-[var(--vn-ink)] placeholder:text-[var(--vn-muted)]/60 focus:border-[#FF557F] focus:outline-none"
                 />
+                {fieldErrors.subject && (
+                  <p className="mt-1 text-xs text-[#FF557F]">{fieldErrors.subject}</p>
+                )}
               </div>
 
               <div className="mt-4">
-                <label htmlFor="contact-message" className="block text-xs font-medium text-[#A69EAC]">
+                <label htmlFor="contact-message" className="block text-xs font-medium text-[var(--vn-muted)]">
                   Message
                 </label>
                 <textarea
@@ -298,19 +351,25 @@ export function ContactSection() {
                   required
                   rows={5}
                   value={message}
-                  onChange={(e) => setMessage(e.target.value)}
+                  onChange={(e) => {
+                    setMessage(e.target.value);
+                    if (fieldErrors.message) setFieldErrors((p) => ({ ...p, message: undefined }));
+                  }}
                   placeholder="Write your message..."
-                  className="mt-1.5 w-full resize-y rounded-xl border border-white/12 bg-[#09070D] px-4 py-3 text-base sm:text-sm text-[#F5F1F7] placeholder:text-[#A69EAC]/50 focus:border-[#9272FF] focus:outline-none"
+                  className="mt-1.5 w-full resize-y rounded-xl border border-[var(--vn-border)] bg-[var(--vn-canvas)] px-4 py-3 text-base sm:text-sm text-[var(--vn-ink)] placeholder:text-[var(--vn-muted)]/60 focus:border-[#9272FF] focus:outline-none"
                 />
+                {fieldErrors.message && (
+                  <p className="mt-1 text-xs text-[#FF557F]">{fieldErrors.message}</p>
+                )}
               </div>
 
               {/* Honest Submission Feedback States */}
               {submitState.status === 'delivered' && (
                 <div
                   role="status"
-                  className="mt-4 flex items-start gap-3 rounded-xl border border-emerald-500/35 bg-emerald-500/10 p-4 text-sm text-emerald-200"
+                  className="mt-4 flex items-start gap-3 rounded-xl border border-emerald-500/35 bg-emerald-500/10 p-4 text-sm text-emerald-700 dark:text-emerald-200"
                 >
-                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-500" />
                   <span>{submitState.message}</span>
                 </div>
               )}
@@ -318,7 +377,7 @@ export function ContactSection() {
               {submitState.status === 'error' && (
                 <div
                   role="alert"
-                  className="mt-4 flex items-start gap-3 rounded-xl border border-[#FF557F]/45 bg-[#FF557F]/10 p-4 text-sm text-[#F5F1F7]"
+                  className="mt-4 flex items-start gap-3 rounded-xl border border-[#FF557F]/45 bg-[#FF557F]/10 p-4 text-sm text-[var(--vn-ink)]"
                 >
                   <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#FF557F]" />
                   <span>{submitState.message}</span>
@@ -328,7 +387,7 @@ export function ContactSection() {
               {submitState.status === 'fallback' && (
                 <div
                   role="status"
-                  className="mt-4 rounded-xl border border-[#9272FF]/45 bg-[#9272FF]/10 p-4 text-sm text-[#F5F1F7]"
+                  className="mt-4 rounded-xl border border-[#9272FF]/45 bg-[#9272FF]/10 p-4 text-sm text-[var(--vn-ink)]"
                 >
                   <div className="flex items-start gap-3">
                     <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#9272FF]" />
@@ -345,11 +404,11 @@ export function ContactSection() {
                         <button
                           type="button"
                           onClick={handleCopyDetails}
-                          className="inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-white/15 bg-[#09070D] px-4 py-2 text-xs font-medium text-[#F5F1F7] hover:border-white/30 whitespace-nowrap shrink-0"
+                          className="inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-[var(--vn-border)] bg-[var(--vn-canvas)] px-4 py-2 text-xs font-medium text-[var(--vn-ink)] hover:border-[#9272FF]/50 whitespace-nowrap shrink-0"
                         >
                           {copied ? (
                             <>
-                              <Check className="h-3.5 w-3.5 text-emerald-400" />
+                              <Check className="h-3.5 w-3.5 text-emerald-500" />
                               <span>Copied</span>
                             </>
                           ) : (
@@ -375,7 +434,7 @@ export function ContactSection() {
                   <span>{submitState.status === 'submitting' ? 'Sending...' : 'Submit'}</span>
                 </button>
 
-                <span className="text-xs text-[#A69EAC]">
+                <span className="text-xs text-[var(--vn-muted)]">
                   Direct to {portfolioConfig.social.email}
                 </span>
               </div>

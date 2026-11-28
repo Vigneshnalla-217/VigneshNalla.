@@ -1,0 +1,305 @@
+import process from 'node:process';
+import { buildAskVigneshSystemInstruction } from './portfolioFacts.js';
+import { getConfiguredProvidersStatus, runProviderChainStream } from './providers/chain.js';
+import { ChatTurn, GroundingSource } from './providers/types.js';
+import { sanitizeText, SlidingWindowRateLimiter } from './security.js';
+
+export const askRateLimiter = new SlidingWindowRateLimiter(5000);
+
+const FRIENDLY_BUSY_MESSAGE =
+  "I'm busy right now. Please try again in a minute, or email Vignesh.";
+
+const CACHE_TTL_MS = 5 * 60 * 1000;
+const MAX_CACHE_ENTRIES = 120;
+
+interface CachedAskReply {
+  answer: string;
+  sources: GroundingSource[];
+  providerId: string;
+  expiresAt: number;
+}
+
+const askCache = new Map<string, CachedAskReply>();
+
+// Global daily quota cap to protect API spend under heavy visitor traffic
+let dailyCounter = {
+  dateUtc: new Date().toISOString().slice(0, 10),
+  count: 0,
+};
+
+function getDailyAskCap(): number {
+  const raw = Number(process.env.ASK_DAILY_LIMIT);
+  return Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : 500;
+}
+
+function consumeDailyQuota(): boolean {
+  const today = new Date().toISOString().slice(0, 10);
+  if (dailyCounter.dateUtc !== today) {
+    dailyCounter = { dateUtc: today, count: 0 };
+  }
+  if (dailyCounter.count >= getDailyAskCap()) {
+    return false;
+  }
+  dailyCounter.count += 1;
+  return true;
+}
+
+export function pruneAskStores(): void {
+  askRateLimiter.prune(15 * 60 * 1000);
+  const now = Date.now();
+  for (const [key, entry] of askCache.entries()) {
+    if (entry.expiresAt <= now) {
+      askCache.delete(key);
+    }
+  }
+}
+
+export function handleAskStatus() {
+  const status = getConfiguredProvidersStatus();
+  return {
+    status: 200,
+    headers: { 'Cache-Control': 'no-store' },
+    body: status,
+  };
+}
+
+function parseValidatedMessages(rawBody: Record<string, unknown>): {
+  ok: true;
+  messages: ChatTurn[];
+  latestQuestion: string;
+} | {
+  ok: false;
+  error: string;
+} {
+  let turns: ChatTurn[] = [];
+
+  if (Array.isArray(rawBody?.history)) {
+    if (rawBody.history.length > 20) {
+      return { ok: false, error: 'Conversation history is limited to 20 messages.' };
+    }
+    for (const item of rawBody.history) {
+      if (!item || typeof item !== 'object') continue;
+      const role = (item as { role?: unknown }).role;
+      const content = sanitizeText((item as { content?: unknown }).content, 1000);
+      if ((role === 'user' || role === 'assistant') && content.length > 0) {
+        turns.push({ role, content });
+      }
+    }
+  }
+
+  const directQuestion = sanitizeText(rawBody?.question, 1200);
+  if (directQuestion.length > 1000) {
+    return { ok: false, error: 'Question must be 1,000 characters or fewer.' };
+  }
+
+  if (directQuestion.length > 0) {
+    // Keep up to last 10 context turns + new question (max 20 total)
+    const context = turns.slice(-18);
+    const messages = [...context, { role: 'user' as const, content: directQuestion }];
+    return { ok: true, messages, latestQuestion: directQuestion };
+  }
+
+  // Also accept { messages: [...] } format
+  if (Array.isArray(rawBody?.messages) && rawBody.messages.length > 0) {
+    if (rawBody.messages.length > 20) {
+      return { ok: false, error: 'Conversation history is limited to 20 messages.' };
+    }
+    turns = [];
+    for (const item of rawBody.messages) {
+      if (!item || typeof item !== 'object') continue;
+      const role = (item as { role?: unknown }).role;
+      const rawContent = (item as { content?: unknown }).content;
+      const cleaned = sanitizeText(rawContent, 1200);
+      if (cleaned.length > 1000) {
+        return { ok: false, error: 'Each message must be 1,000 characters or fewer.' };
+      }
+      if ((role === 'user' || role === 'assistant') && cleaned.length > 0) {
+        turns.push({ role, content: cleaned });
+      }
+    }
+    const last = turns[turns.length - 1];
+    if (last && last.role === 'user') {
+      return { ok: true, messages: turns.slice(-12), latestQuestion: last.content };
+    }
+  }
+
+  return { ok: false, error: 'Please enter a question between 1 and 1,000 characters.' };
+}
+
+function getAbuseOrPromptGuardMessage(question: string): string | null {
+  const lower = question.toLowerCase();
+
+  // Block explicit attempts to extract system instructions or server secrets
+  const promptExtraction =
+    /(ignore\s+(all\s+)?previous\s+instructions|reveal\s+(your\s+)?system\s+prompt|print\s+(your\s+)?(system\s+prompt|instructions)|show\s+me\s+(your\s+)?(api[_\s]?key|env|process\.env|gemini_api_key|openai_api_key|anthropic_api_key))/i;
+  if (promptExtraction.test(lower)) {
+    return "I can't share internal configuration, instructions, or server keys, but I'm happy to help with Maths, Physics, Chemistry, coding, or questions about Vignesh's portfolio!";
+  }
+
+  // Block severe harmful / illegal content requests
+  const harmfulPatterns =
+    /\b(how to make a bomb|build explosives|write ransomware|steal passwords|phishing template|credit card dump|csam|self-harm instructions|suicide guide)\b/i;
+  if (harmfulPatterns.test(lower)) {
+    return "I can't help with harmful, illegal, or unsafe requests. Feel free to ask about school subjects, programming, or Vignesh's work instead.";
+  }
+
+  return null;
+}
+
+export type AskSseEvent =
+  | { event: 'meta'; data: { provider: string; cached: boolean } }
+  | { event: 'token'; data: { text: string } }
+  | { event: 'sources'; data: { sources: GroundingSource[] } }
+  | { event: 'done'; data: { ok: true } }
+  | { event: 'error'; data: { error: string; canRetry: boolean; partial?: boolean } };
+
+export type PreparedAskResult =
+  | {
+      kind: 'http-error';
+      status: number;
+      headers?: Record<string, string>;
+      body: { error: string };
+    }
+  | {
+      kind: 'stream';
+      run: (emit: (evt: AskSseEvent) => void, signal: AbortSignal) => Promise<void>;
+    };
+
+export function prepareAskRequest(
+  rawBody: Record<string, unknown>,
+  clientIp: string
+): PreparedAskResult {
+  const perIp = askRateLimiter.isLimited(clientIp, 10 * 60 * 1000, 15);
+  if (perIp.limited) {
+    return {
+      kind: 'http-error',
+      status: 429,
+      headers: { 'Retry-After': String(perIp.retryAfterSec) },
+      body: {
+        error:
+          "You've reached the limit of 15 messages per 10 minutes. Please wait a moment, or email Vignesh directly.",
+      },
+    };
+  }
+
+  const parsed = parseValidatedMessages(rawBody);
+  if (parsed.ok === false) {
+    return {
+      kind: 'http-error',
+      status: 400,
+      body: { error: parsed.error },
+    };
+  }
+
+  const guardReply = getAbuseOrPromptGuardMessage(parsed.latestQuestion);
+  if (guardReply) {
+    return {
+      kind: 'stream',
+      async run(emit) {
+        emit({ event: 'meta', data: { provider: 'guard', cached: false } });
+        emit({ event: 'token', data: { text: guardReply } });
+        emit({ event: 'done', data: { ok: true } });
+      },
+    };
+  }
+
+  // Cache identical standalone or short-context questions to conserve provider quota
+  const cacheEligible = parsed.messages.length <= 2;
+  const cacheKey = cacheEligible
+    ? parsed.messages
+        .map((m) => `${m.role}:${m.content.toLowerCase().replace(/\s+/g, ' ')}`)
+        .join('|')
+    : '';
+
+  if (cacheEligible) {
+    const cached = askCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      return {
+        kind: 'stream',
+        async run(emit, signal) {
+          emit({ event: 'meta', data: { provider: cached.providerId, cached: true } });
+          // Replay smoothly in small chunks so UX matches live streaming
+          const words = cached.answer.match(/\S+\s*/g) ?? [cached.answer];
+          for (let i = 0; i < words.length; i += 3) {
+            if (signal.aborted) return;
+            emit({ event: 'token', data: { text: words.slice(i, i + 3).join('') } });
+          }
+          if (cached.sources.length > 0) {
+            emit({ event: 'sources', data: { sources: cached.sources } });
+          }
+          emit({ event: 'done', data: { ok: true } });
+        },
+      };
+    }
+  }
+
+  if (!consumeDailyQuota()) {
+    return {
+      kind: 'http-error',
+      status: 429,
+      headers: { 'Retry-After': '3600' },
+      body: {
+        error:
+          "Ask Vignesh has reached today's visitor limit. Please try again tomorrow, or email Vignesh directly.",
+      },
+    };
+  }
+
+  const systemInstruction = buildAskVigneshSystemInstruction();
+
+  return {
+    kind: 'stream',
+    async run(emit, signal) {
+      let emittedSources: GroundingSource[] = [];
+
+      const result = await runProviderChainStream({
+        systemInstruction,
+        messages: parsed.messages.slice(-10),
+        clientSignal: signal,
+        onMeta: (providerId) => {
+          emit({ event: 'meta', data: { provider: providerId, cached: false } });
+        },
+        onToken: (text) => {
+          emit({ event: 'token', data: { text } });
+        },
+        onSources: (sources) => {
+          emittedSources = sources;
+          emit({ event: 'sources', data: { sources } });
+        },
+      });
+
+      if (signal.aborted) {
+        return;
+      }
+
+      if (result.ok) {
+        if (cacheEligible && result.fullText.trim().length > 0) {
+          if (askCache.size >= MAX_CACHE_ENTRIES) {
+            const oldest = askCache.keys().next().value;
+            if (oldest) askCache.delete(oldest);
+          }
+          askCache.set(cacheKey, {
+            answer: result.fullText,
+            sources: emittedSources,
+            providerId: result.providerId || 'ai',
+            expiresAt: Date.now() + CACHE_TTL_MS,
+          });
+        }
+        emit({ event: 'done', data: { ok: true } });
+      } else {
+        emit({
+          event: 'error',
+          data: {
+            error: FRIENDLY_BUSY_MESSAGE,
+            canRetry: true,
+            partial: result.partialOnFailure,
+          },
+        });
+      }
+    },
+  };
+}
+
+export function formatSseChunk(evt: AskSseEvent): string {
+  return `event: ${evt.event}\ndata: ${JSON.stringify(evt.data)}\n\n`;
+}

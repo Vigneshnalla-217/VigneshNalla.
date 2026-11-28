@@ -1,36 +1,45 @@
 # Vignesh Nalla — Personal Developer Portfolio
 
-Personal portfolio website for **Vignesh Nalla** (`vigneshnalla.com`), built with React, TypeScript, Tailwind CSS, Motion, Three.js, and Express.
+Personal portfolio website for **Vignesh Nalla** (`vigneshnalla.com`), built with React 19, TypeScript, Tailwind CSS v4, Motion, Three.js, and Express.
 
 ---
 
 ## 1. Project Structure
 
 ```text
-├── index.html                  # SEO meta tags, Open Graph, JSON-LD, Google Fonts
-├── server.ts                   # Express server + Vite middleware + /api/contact endpoint
+├── index.html                  # SEO meta tags, Open Graph, og:image preload, JSON-LD, Fonts
+├── server.ts                   # Express server + helmet + compression + rate limits + APIs
+├── api/                        # Vercel Web-Standard serverless handlers (/api/contact, /api/ask, /api/github, /api/health)
+├── LOAD-TEST.md                # Autocannon & k6 concurrency test guide (200 concurrent users)
 ├── public/
 │   ├── favicon.svg             # VN monogram SVG favicon
+│   ├── og-image.png            # 1200x630 Open Graph / Twitter share card
 │   ├── robots.txt              # Search crawler rules
-│   ├── sitemap.xml             # Sitemap pointing to https://vigneshnalla.com/
-│   └── assets/...              # Profile portrait image
+│   ├── sitemap.xml             # Sitemap for 5-section anchor architecture
+│   └── assets/                 # Optimized AVIF/WebP portraits (optional vignesh-cutout.png support)
 └── src/
     ├── data/
-    │   └── portfolioConfig.ts  # Centralized content configuration (edit this first!)
+    │   └── portfolioConfig.ts  # Single source of truth for all copy, links, snippets & roadmaps
     ├── hooks/
-    │   └── useDeviceCapabilities.ts
+    │   ├── useDeviceCapabilities.ts
+    │   └── useTypewriter.ts
+    ├── utils/
+    │   └── safeBrowser.ts      # Safe storage, matchMedia, WebGL probe & network guards
     └── components/
-        ├── Navbar.tsx          # Sticky navigation & mobile drawer
-        ├── HeroScene3D.tsx     # Interactive Three.js 3D geometric stage
-        ├── HeroSection.tsx     # Hero typography, portrait, floating cards & CTAs
-        ├── AboutSection.tsx    # Bio narrative & 4 pillars
-        ├── JourneySection.tsx  # Interactive timeline
-        ├── SkillsSection.tsx   # Python & Java ("Currently Learning") + roadmap
-        ├── ProjectsSection.tsx # Starter concepts ("Coming Soon") + detail modal
-        ├── EducationSection.tsx# MPC Intermediate 2nd Year & certifications slot
-        ├── GoalsSection.tsx    # 7-item future goals matrix
-        ├── ContactSection.tsx  # Direct email/GitHub/Instagram & contact form
-        ├── CustomCursor.tsx    # Desktop-only pointer cursor
+        ├── Navbar.tsx          # 3-zone sticky navigation & mobile drawer
+        ├── ScrollProgressBar.tsx
+        ├── CinematicPreloader.tsx # Lightweight ~1.15s skippable intro
+        ├── HeroScene3D.tsx     # Lazy Three.js stage (pauses off-screen / hidden tab)
+        ├── HeroSection.tsx     # Hero split, live Python/Java card, theme & Quick Menu
+        ├── StorySection.tsx    # Consolidated About, MPC Education, Physics Lab, Timeline & 7 Goals
+        ├── PhysicsLabCard.tsx  # Pure <canvas> MPC projectile motion simulator
+        ├── SkillsSection.tsx   # Python & Java cards, Learning Roadmap, Playground & AI Studio
+        ├── PythonPlayground.tsx# On-demand Web Worker Pyodide runner (loads only on Run)
+        ├── ProjectsSection.tsx # Live cached /api/github feed + starter blueprint flip cards
+        ├── ContactSection.tsx  # Validated contact gateway with honeypot + mailto/copy fallback
+        ├── AskVigneshWidget.tsx# Grounded Gemini Q&A assistant backed by POST /api/ask
+        ├── CommandPalette.tsx  # Lazy Ctrl+K / Cmd+K quick command palette
+        ├── NotFoundView.tsx    # Custom 404 screen
         └── Footer.tsx
 ```
 
@@ -38,18 +47,16 @@ Personal portfolio website for **Vignesh Nalla** (`vigneshnalla.com`), built wit
 
 ## 2. How to Update Your Website Content
 
-Almost all text, links, and portfolio entries live in **`src/data/portfolioConfig.ts`**.
+All personal text, links, and portfolio entries live in **`src/data/portfolioConfig.ts`**:
 
-- **Change Profile Photo**: Place your new photo inside `public/assets/` and update `personal.profilePhoto.src`.
-- **Update Introduction & Bio**: Edit `personal.heroIntro` and `about.paragraphs`.
-- **Add Programming Languages**: Append a new object to `skills.items` (with `status: 'Currently Learning' | 'Practicing' | 'Proficient'`).
-- **Add Real Projects & GitHub Links**: Update an existing entry in `projects.items` or add a new one with real `liveUrl` and `githubUrl` values, and set `stageLabel: 'Completed'`.
-- **Update Education & Add Certifications**: Edit `education.items` or add entries to `education.certifications`.
-- **Add LinkedIn Later**: Set `social.linkedinUrl` when your profile is ready.
+- **Switch Portrait to Transparent Cutout**: Drop a transparent-background PNG named `public/assets/vignesh-cutout.png`. Vite automatically detects it at build/dev time and switches the hero portrait into floating aurora cutout mode. Otherwise, the optimized AVIF/WebP portrait renders seamlessly inside a masked obsidian arch.
+- **Enable Download Resume Button**: Set `personal.resumeUrl` to your PDF path (e.g., `'/Vignesh-Nalla-Resume.pdf'`). While `null`, the button remains hidden.
+- **Update Bio, Skills, AI Tools & Goals**: Edit `about`, `skills`, `aiInnovation`, `education`, and `goals` in `src/data/portfolioConfig.ts`.
+- **Publish Real Projects**: Replace or update `projects.items` with real `liveUrl` and `githubUrl` links and update `stageLabel: 'Completed'`. Live public GitHub repositories also populate automatically via `/api/github`.
 
 ---
 
-## 3. Local Development & Optional Email Delivery
+## 3. Local Development, Testing & Environment Variables
 
 ```bash
 npm install
@@ -58,60 +65,32 @@ npm run dev
 
 Visit `http://localhost:3000`.
 
-### Gmail Notifications (Contact Form)
-By default, if no email credentials are configured, the contact form never fakes a successful delivery—instead, it provides an instant **Open in Email App** button pre-filled with the visitor's message and a **Copy Message** button.
+Production check:
+```bash
+npm run lint
+npm start
+```
 
-To enable direct server-side Gmail notifications to `vigneshnalla28@gmail.com`:
-1. Enable 2-Step Verification on your Google account and generate a **Gmail App Password**.
-2. Set `GMAIL_USER="vigneshnalla28@gmail.com"` and `GMAIL_APP_PASSWORD="<16-char-app-password>"` in your server environment variables (or alternatively configure `RESEND_API_KEY` + `CONTACT_FROM_EMAIL`).
+### Optional Environment Variables (`.env` / Hosting Secrets)
+- **Ask Vignesh Multi-Provider AI Chain** (configure at least one; keys live strictly on the server):
+  - `GEMINI_API_KEY`: Primary provider (`gemini-4-hydrogen` with Google Search grounding & citations).
+  - `OPENAI_API_KEY`: Automatic fallback #1 (ChatGPT models, optional `OPENAI_MODEL`).
+  - `ANTHROPIC_API_KEY`: Automatic fallback #2 (Claude models, optional `ANTHROPIC_MODEL`).
+  - `ASK_DAILY_LIMIT`: Global daily cap across visitors on `POST /api/ask` (default `500`; per-IP limit is `15` messages per `10` minutes).
+  - Check `GET /api/ask-status` to verify which providers are configured (`true`/`false`, no secrets exposed).
+- `RESEND_API_KEY` + `CONTACT_FROM_EMAIL` (or `GMAIL_USER` + `GMAIL_APP_PASSWORD`): Enables direct server-side email delivery on `/api/contact`. Without credentials, the form offers one-click **Open in Email App** and **Copy Message** buttons and never fakes delivery.
+- `GITHUB_TOKEN`: Optional higher GitHub API rate limit for `/api/github`.
+- `TURNSTILE_SECRET_KEY`: Optional Cloudflare Turnstile verification token check on `/api/contact`.
+- `OWNER_ANALYTICS_PASSCODE` + `ANALYTICS_SESSION_SECRET`: Locks the private Owner Analytics modal (`/#owner-analytics`).
 
-### Owner-Only Website Analytics
-Click **Owner Analytics** in the footer (or visit `/#owner-analytics`) to access your private analytics dashboard. Set `OWNER_ANALYTICS_PASSCODE` and `ANALYTICS_SESSION_SECRET` in your hosting environment variables, or claim your initial passcode directly in the dashboard on first launch.
+See **`LOAD-TEST.md`** for verifying static serving and API rate limits under 200 concurrent users.
 
 ---
 
-## 4. Deployment & Custom Domain Guide (`vigneshnalla.com`)
+## 4. Deployment (`vigneshnalla.com`)
 
-> Note: You will need to register `vigneshnalla.com` through a domain registrar (such as Cloudflare Registrar, Namecheap, or Porkbun) before connecting DNS.
-
-### Option A: Deploy on Vercel (Recommended)
-
-1. **Push Code to GitHub**
-   - Create a new repository on [GitHub](https://github.com/Vigneshnalla-217) (for example, `vigneshnalla-portfolio`).
-   - Verify `src/data/portfolioConfig.ts` is staged (root `.gitignore` ignores only `/data/`, not `src/data/`):
-     ```bash
-     git init
-     git add .
-     git status
-     git commit -m "Initial portfolio website"
-     git branch -M main
-     git remote add origin https://github.com/Vigneshnalla-217/vigneshnalla-portfolio.git
-     git push -u origin main
-     ```
-2. **Connect GitHub Repository to Vercel**
-   - Sign in to [Vercel](https://vercel.com) with your GitHub account.
-   - Click **Add New → Project** and import `vigneshnalla-portfolio`.
-   - `vercel.json` automatically configures Framework Preset **Vite**, Build Command `npm run build`, Output Directory `dist`, and SPA routing while keeping `/api/contact` active via `api/contact.ts`.
-   - *(Optional)* Add `GMAIL_USER` and `GMAIL_APP_PASSWORD` (or `RESEND_API_KEY` + `CONTACT_FROM_EMAIL`) under **Settings → Environment Variables** to enable direct server-side email delivery from `/api/contact`.
-   - Click **Deploy**.
-3. **Connect Custom Domain (`vigneshnalla.com`)**
-   - In your Vercel project, go to **Settings → Domains**.
-   - Enter `vigneshnalla.com` and click **Add** (Vercel also configures `www.vigneshnalla.com` redirect).
-4. **Configure DNS Records at Your Domain Registrar**
-   - Vercel will display the exact DNS records to add in your registrar's DNS dashboard:
-     - **A Record**: Host `@` → `76.76.21.21`
-     - **CNAME Record**: Host `www` → `cname.vercel-dns.com`
-5. **Enable HTTPS**
-   - Vercel automatically provisions and renews free **SSL/TLS (HTTPS)** certificates via Let's Encrypt once DNS propagates (usually 5–30 minutes).
-6. **Update the Website Later**
-   - Edit `src/data/portfolioConfig.ts`, commit, and `git push` to `main`. Vercel automatically rebuilds and publishes every push.
-
-### Option B: Deploy on Netlify
-
-1. Push your repository to GitHub (same steps as above).
-2. Log in to [Netlify](https://www.netlify.com) → **Add new site → Import an existing project** → choose your GitHub repo.
-3. Set Build command: `npm run build` and Publish directory: `dist`.
-4. Go to **Domain management → Add a domain** and enter `vigneshnalla.com`.
-5. Point your registrar's DNS records as instructed by Netlify (A record to Netlify's load balancer IP `75.2.60.5` and CNAME `www` to `<your-site>.netlify.app`, or switch to Netlify DNS).
-6. Under **Domain management → HTTPS**, click **Verify DNS configuration** to issue your free Let's Encrypt HTTPS certificate automatically.
-7. Every future `git push` to `main` triggers an automatic Netlify rebuild.
+### Vercel (Recommended)
+1. Push your repository to GitHub (`git push -u origin main`).
+2. Import the repository in [Vercel](https://vercel.com) — `vercel.json` builds with Vite (`dist/`) and runs `/api/contact`, `/api/ask`, `/api/github`, and `/api/health` serverless functions automatically.
+3. Add any optional environment variables under **Settings → Environment Variables**.
+4. Connect `vigneshnalla.com` under **Settings → Domains**; Vercel provisions free HTTPS automatically.

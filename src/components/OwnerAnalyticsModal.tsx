@@ -194,18 +194,18 @@ export function OwnerAnalyticsModal({ open, onClose }: OwnerAnalyticsModalProps)
       onClick={onClose}
     >
       <div
-        className="relative max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-white/15 bg-[#100C16] p-6 sm:p-8 shadow-[0_24px_80px_rgba(0,0,0,0.9)]"
+        className="relative max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-[var(--vn-border)] bg-[var(--vn-surface)] p-6 sm:p-8 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-start justify-between gap-4 border-b border-white/[0.08] pb-5">
+        <div className="flex items-start justify-between gap-4 border-b border-[var(--vn-border)] pb-5">
           <div>
-            <div className="flex items-center gap-2 text-xs font-mono text-[#FF557F]">
+            <div className="flex items-center gap-2 text-xs font-mono text-[var(--vn-accent-crimson)]">
               <Lock className="h-3.5 w-3.5" />
               <span>Owner-Only Access</span>
             </div>
             <h2
               id="owner-analytics-title"
-              className="mt-1.5 font-display text-2xl font-bold text-[#F5F1F7]"
+              className="mt-1.5 font-display text-2xl font-bold text-[var(--vn-ink)]"
             >
               Website Analytics Dashboard
             </h2>
@@ -218,7 +218,7 @@ export function OwnerAnalyticsModal({ open, onClose }: OwnerAnalyticsModalProps)
                   type="button"
                   onClick={() => fetchSummary(token)}
                   disabled={loadingSummary}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-white/12 bg-[#09070D] px-3 text-xs font-medium text-[#A69EAC] hover:text-[#F5F1F7]"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--vn-border)] bg-[var(--vn-canvas)] px-3 text-xs font-medium text-[var(--vn-muted)] hover:text-[var(--vn-ink)]"
                 >
                   <RefreshCw className={`h-3.5 w-3.5 ${loadingSummary ? 'animate-spin' : ''}`} />
                   <span>Refresh</span>
@@ -229,7 +229,7 @@ export function OwnerAnalyticsModal({ open, onClose }: OwnerAnalyticsModalProps)
                     setToken(null);
                     setSummary(null);
                   }}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-white/12 bg-[#09070D] px-3 text-xs font-medium text-[#A69EAC] hover:text-[#FF557F]"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--vn-border)] bg-[var(--vn-canvas)] px-3 text-xs font-medium text-[var(--vn-muted)] hover:text-[#FF557F]"
                 >
                   <LogOut className="h-3.5 w-3.5" />
                   <span>Sign Out</span>
@@ -240,7 +240,7 @@ export function OwnerAnalyticsModal({ open, onClose }: OwnerAnalyticsModalProps)
               type="button"
               onClick={onClose}
               aria-label="Close analytics dashboard"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-white/12 text-[#A69EAC] hover:border-white/30 hover:text-[#F5F1F7]"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--vn-border)] text-[var(--vn-muted)] hover:text-[var(--vn-ink)]"
             >
               <X className="h-4 w-4" />
             </button>
@@ -251,21 +251,21 @@ export function OwnerAnalyticsModal({ open, onClose }: OwnerAnalyticsModalProps)
         {!token ? (
           <div className="mt-6">
             {authMode === 'loading' ? (
-              <p className="text-sm text-[#A69EAC]">Checking owner verification status...</p>
+              <p className="text-sm text-[var(--vn-muted)]">Checking owner verification status...</p>
             ) : authMode === 'unclaimed' ? (
               <form onSubmit={handleClaim} className="space-y-4 max-w-md">
-                <div className="rounded-xl border border-[#9272FF]/35 bg-[#9272FF]/10 p-4 text-xs leading-relaxed text-[#F5F1F7]">
+                <div className="rounded-xl border border-[#9272FF]/35 bg-[#9272FF]/10 p-4 text-xs leading-relaxed text-[var(--vn-ink)]">
                   <p className="font-semibold">First-Time Owner Setup</p>
-                  <p className="mt-1 text-[#A69EAC]">
+                  <p className="mt-1 text-[var(--vn-muted)]">
                     No owner passcode has been set yet. Create your private passcode (minimum 8
                     characters) to lock this analytics dashboard, or configure{' '}
-                    <code className="font-mono text-[#F5F1F7]">OWNER_ANALYTICS_PASSCODE</code> in
+                    <code className="font-mono text-[var(--vn-ink)]">OWNER_ANALYTICS_PASSCODE</code> in
                     your hosting environment variables.
                   </p>
                 </div>
 
                 <div>
-                  <label htmlFor="claim-passcode" className="block text-xs font-medium text-[#A69EAC]">
+                  <label htmlFor="claim-passcode" className="block text-xs font-medium text-[var(--vn-muted)]">
                     Create Owner Passcode
                   </label>
                   <input
@@ -274,12 +274,12 @@ export function OwnerAnalyticsModal({ open, onClose }: OwnerAnalyticsModalProps)
                     value={passcode}
                     onChange={(e) => setPasscode(e.target.value)}
                     placeholder="At least 8 characters"
-                    className="mt-1.5 w-full rounded-xl border border-white/12 bg-[#09070D] px-4 py-2.5 text-sm text-[#F5F1F7] focus:border-[#FF557F] focus:outline-none"
+                    className="mt-1.5 w-full rounded-xl border border-[var(--vn-border)] bg-[var(--vn-canvas)] px-4 py-2.5 text-sm text-[var(--vn-ink)] focus:border-[#FF557F] focus:outline-none"
                   />
                 </div>
 
                 <div>
-                  <label htmlFor="confirm-passcode" className="block text-xs font-medium text-[#A69EAC]">
+                  <label htmlFor="confirm-passcode" className="block text-xs font-medium text-[var(--vn-muted)]">
                     Confirm Passcode
                   </label>
                   <input
@@ -288,7 +288,7 @@ export function OwnerAnalyticsModal({ open, onClose }: OwnerAnalyticsModalProps)
                     value={confirmPasscode}
                     onChange={(e) => setConfirmPasscode(e.target.value)}
                     placeholder="Re-enter passcode"
-                    className="mt-1.5 w-full rounded-xl border border-white/12 bg-[#09070D] px-4 py-2.5 text-sm text-[#F5F1F7] focus:border-[#9272FF] focus:outline-none"
+                    className="mt-1.5 w-full rounded-xl border border-[var(--vn-border)] bg-[var(--vn-canvas)] px-4 py-2.5 text-sm text-[var(--vn-ink)] focus:border-[#9272FF] focus:outline-none"
                   />
                 </div>
 
@@ -305,13 +305,13 @@ export function OwnerAnalyticsModal({ open, onClose }: OwnerAnalyticsModalProps)
               </form>
             ) : (
               <form onSubmit={handleLogin} className="space-y-4 max-w-md">
-                <p className="text-sm text-[#A69EAC]">
+                <p className="text-sm text-[var(--vn-muted)]">
                   Enter your owner passcode to view real visitor metrics, referral sources, and
                   device statistics.
                 </p>
 
                 <div>
-                  <label htmlFor="owner-passcode" className="block text-xs font-medium text-[#A69EAC]">
+                  <label htmlFor="owner-passcode" className="block text-xs font-medium text-[var(--vn-muted)]">
                     Owner Passcode
                   </label>
                   <input
@@ -320,7 +320,7 @@ export function OwnerAnalyticsModal({ open, onClose }: OwnerAnalyticsModalProps)
                     value={passcode}
                     onChange={(e) => setPasscode(e.target.value)}
                     placeholder="Enter your owner passcode"
-                    className="mt-1.5 w-full rounded-xl border border-white/12 bg-[#09070D] px-4 py-2.5 text-sm text-[#F5F1F7] focus:border-[#FF557F] focus:outline-none"
+                    className="mt-1.5 w-full rounded-xl border border-[var(--vn-border)] bg-[var(--vn-canvas)] px-4 py-2.5 text-sm text-[var(--vn-ink)] focus:border-[#FF557F] focus:outline-none"
                   />
                 </div>
 
@@ -344,42 +344,42 @@ export function OwnerAnalyticsModal({ open, onClose }: OwnerAnalyticsModalProps)
 
             {/* KPI Cards */}
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-              <div className="rounded-xl border border-white/[0.08] bg-[#09070D] p-4">
-                <div className="flex items-center justify-between text-xs text-[#A69EAC]">
+              <div className="rounded-xl border border-[var(--vn-border)] bg-[var(--vn-canvas)] p-4">
+                <div className="flex items-center justify-between text-xs text-[var(--vn-muted)]">
                   <span>Total Visitors</span>
                   <Users className="h-4 w-4 text-[#FF557F]" />
                 </div>
-                <p className="mt-2 font-display text-2xl font-bold tabular-nums text-[#F5F1F7]">
+                <p className="mt-2 font-display text-2xl font-bold tabular-nums text-[var(--vn-ink)]">
                   {summary?.totalVisitors ?? 0}
                 </p>
               </div>
 
-              <div className="rounded-xl border border-white/[0.08] bg-[#09070D] p-4">
-                <div className="flex items-center justify-between text-xs text-[#A69EAC]">
+              <div className="rounded-xl border border-[var(--vn-border)] bg-[var(--vn-canvas)] p-4">
+                <div className="flex items-center justify-between text-xs text-[var(--vn-muted)]">
                   <span>Page Views</span>
                   <Eye className="h-4 w-4 text-[#9272FF]" />
                 </div>
-                <p className="mt-2 font-display text-2xl font-bold tabular-nums text-[#F5F1F7]">
+                <p className="mt-2 font-display text-2xl font-bold tabular-nums text-[var(--vn-ink)]">
                   {summary?.totalPageViews ?? 0}
                 </p>
               </div>
 
-              <div className="rounded-xl border border-white/[0.08] bg-[#09070D] p-4">
-                <div className="flex items-center justify-between text-xs text-[#A69EAC]">
+              <div className="rounded-xl border border-[var(--vn-border)] bg-[var(--vn-canvas)] p-4">
+                <div className="flex items-center justify-between text-xs text-[var(--vn-muted)]">
                   <span>Instagram</span>
                   <Instagram className="h-4 w-4 text-[#C44D9E]" />
                 </div>
-                <p className="mt-2 font-display text-2xl font-bold tabular-nums text-[#F5F1F7]">
+                <p className="mt-2 font-display text-2xl font-bold tabular-nums text-[var(--vn-ink)]">
                   {summary?.instagramReferrals ?? 0}
                 </p>
               </div>
 
-              <div className="rounded-xl border border-white/[0.08] bg-[#09070D] p-4">
-                <div className="flex items-center justify-between text-xs text-[#A69EAC]">
+              <div className="rounded-xl border border-[var(--vn-border)] bg-[var(--vn-canvas)] p-4">
+                <div className="flex items-center justify-between text-xs text-[var(--vn-muted)]">
                   <span>GitHub</span>
-                  <Github className="h-4 w-4 text-[#F5F1F7]" />
+                  <Github className="h-4 w-4 text-[var(--vn-ink)]" />
                 </div>
-                <p className="mt-2 font-display text-2xl font-bold tabular-nums text-[#F5F1F7]">
+                <p className="mt-2 font-display text-2xl font-bold tabular-nums text-[var(--vn-ink)]">
                   {summary?.githubReferrals ?? 0}
                 </p>
               </div>
@@ -387,8 +387,8 @@ export function OwnerAnalyticsModal({ open, onClose }: OwnerAnalyticsModalProps)
 
             {/* Traffic Sources & Devices */}
             <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-              <div className="rounded-xl border border-white/[0.08] bg-[#09070D] p-5">
-                <div className="flex items-center gap-2 text-sm font-semibold text-[#F5F1F7]">
+              <div className="rounded-xl border border-[var(--vn-border)] bg-[var(--vn-canvas)] p-5">
+                <div className="flex items-center gap-2 text-sm font-semibold text-[var(--vn-ink)]">
                   <BarChart3 className="h-4 w-4 text-[#FF557F]" />
                   <span>Traffic Sources</span>
                 </div>
@@ -398,10 +398,10 @@ export function OwnerAnalyticsModal({ open, onClose }: OwnerAnalyticsModalProps)
                     return (
                       <div key={source}>
                         <div className="flex items-center justify-between text-xs">
-                          <span className="text-[#F5F1F7]">{source}</span>
-                          <span className="font-mono tabular-nums text-[#A69EAC]">{count}</span>
+                          <span className="text-[var(--vn-ink)]">{source}</span>
+                          <span className="font-mono tabular-nums text-[var(--vn-muted)]">{count}</span>
                         </div>
-                        <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-white/[0.06]">
+                        <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--vn-border)]">
                           <div
                             className="h-full rounded-full bg-gradient-to-r from-[#FF557F] to-[#9272FF]"
                             style={{ width: `${count === 0 ? 0 : Math.max(4, widthPct)}%` }}
@@ -413,8 +413,8 @@ export function OwnerAnalyticsModal({ open, onClose }: OwnerAnalyticsModalProps)
                 </div>
               </div>
 
-              <div className="rounded-xl border border-white/[0.08] bg-[#09070D] p-5">
-                <div className="flex items-center gap-2 text-sm font-semibold text-[#F5F1F7]">
+              <div className="rounded-xl border border-[var(--vn-border)] bg-[var(--vn-canvas)] p-5">
+                <div className="flex items-center gap-2 text-sm font-semibold text-[var(--vn-ink)]">
                   <Monitor className="h-4 w-4 text-[#9272FF]" />
                   <span>Device Categories</span>
                 </div>
@@ -433,13 +433,13 @@ export function OwnerAnalyticsModal({ open, onClose }: OwnerAnalyticsModalProps)
                     return (
                       <div
                         key={device}
-                        className="flex items-center justify-between rounded-lg border border-white/[0.06] bg-[#100C16] px-3.5 py-2.5"
+                        className="flex items-center justify-between rounded-lg border border-[var(--vn-border)] bg-[var(--vn-surface)] px-3.5 py-2.5"
                       >
-                        <div className="flex items-center gap-2.5 text-xs text-[#F5F1F7]">
+                        <div className="flex items-center gap-2.5 text-xs text-[var(--vn-ink)]">
                           <Icon className="h-4 w-4 text-[#9272FF]" />
                           <span>{device}</span>
                         </div>
-                        <span className="font-mono text-xs tabular-nums text-[#A69EAC]">
+                        <span className="font-mono text-xs tabular-nums text-[var(--vn-muted)]">
                           {count} ({pct}%)
                         </span>
                       </div>
@@ -450,13 +450,13 @@ export function OwnerAnalyticsModal({ open, onClose }: OwnerAnalyticsModalProps)
             </div>
 
             {/* Recent Daily History */}
-            <div className="rounded-xl border border-white/[0.08] bg-[#09070D] p-5">
-              <h3 className="text-sm font-semibold text-[#F5F1F7]">Recent Daily Activity</h3>
+            <div className="rounded-xl border border-[var(--vn-border)] bg-[var(--vn-canvas)] p-5">
+              <h3 className="text-sm font-semibold text-[var(--vn-ink)]">Recent Daily Activity</h3>
               {summary && summary.dailyHistory.length > 0 ? (
                 <div className="mt-3 overflow-x-auto">
                   <table className="w-full text-left text-xs">
                     <thead>
-                      <tr className="border-b border-white/[0.08] text-[#A69EAC]">
+                      <tr className="border-b border-[var(--vn-border)] text-[var(--vn-muted)]">
                         <th className="py-2 font-medium">Date (UTC)</th>
                         <th className="py-2 font-medium">Visitors</th>
                         <th className="py-2 font-medium">Page Views</th>
@@ -468,7 +468,7 @@ export function OwnerAnalyticsModal({ open, onClose }: OwnerAnalyticsModalProps)
                         .reverse()
                         .slice(0, 7)
                         .map((row) => (
-                          <tr key={row.date} className="border-b border-white/[0.05] text-[#F5F1F7]">
+                          <tr key={row.date} className="border-b border-[var(--vn-border)] text-[var(--vn-ink)]">
                             <td className="py-2 font-mono tabular-nums">{row.date}</td>
                             <td className="py-2 font-mono tabular-nums">{row.visitors}</td>
                             <td className="py-2 font-mono tabular-nums">{row.pageViews}</td>
@@ -478,13 +478,13 @@ export function OwnerAnalyticsModal({ open, onClose }: OwnerAnalyticsModalProps)
                   </table>
                 </div>
               ) : (
-                <p className="mt-2 text-xs text-[#A69EAC]">
+                <p className="mt-2 text-xs text-[var(--vn-muted)]">
                   No visits recorded yet. Real counts appear automatically as visitors load the site.
                 </p>
               )}
             </div>
 
-            <p className="text-[11px] leading-relaxed text-[#A69EAC]">
+            <p className="text-[11px] leading-relaxed text-[var(--vn-muted)]">
               Privacy guarantee: Only aggregated counts, coarse device categories, and domain-level
               referrer categories (such as Instagram or GitHub) are recorded. No IP addresses,
               Instagram usernames, or private visitor identities are ever extracted or stored.

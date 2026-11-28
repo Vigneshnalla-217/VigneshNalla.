@@ -1,0 +1,185 @@
+import { anthropicProvider } from './anthropicProvider.js';
+import { geminiProvider } from './geminiProvider.js';
+import { openaiProvider } from './openaiProvider.js';
+import { AIProvider, ChatTurn, GroundingSource, ProviderCallError } from './types.js';
+
+const PROVIDERS: readonly AIProvider[] = [geminiProvider, openaiProvider, anthropicProvider];
+
+const DEFAULT_PROVIDER_TIMEOUT_MS = 20000;
+const RETRY_BACKOFF_MS = 450;
+
+export function getConfiguredProvidersStatus(): {
+  providers: { gemini: boolean; openai: boolean; anthropic: boolean };
+  anyConfigured: boolean;
+} {
+  const status = {
+    gemini: geminiProvider.isConfigured(),
+    openai: openaiProvider.isConfigured(),
+    anthropic: anthropicProvider.isConfigured(),
+  };
+  return {
+    providers: status,
+    anyConfigured: status.gemini || status.openai || status.anthropic,
+  };
+}
+
+function sleep(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    if (signal.aborted) {
+      resolve();
+      return;
+    }
+    const timer = setTimeout(resolve, ms);
+    signal.addEventListener(
+      'abort',
+      () => {
+        clearTimeout(timer);
+        resolve();
+      },
+      { once: true }
+    );
+  });
+}
+
+export interface ChainStreamResult {
+  ok: boolean;
+  providerId?: AIProvider['id'];
+  fullText: string;
+  sources: GroundingSource[];
+  partialOnFailure: boolean;
+}
+
+export async function runProviderChainStream(options: {
+  systemInstruction: string;
+  messages: ChatTurn[];
+  clientSignal: AbortSignal;
+  timeoutMs?: number;
+  providersOverride?: readonly AIProvider[];
+  onMeta?: (providerId: AIProvider['id']) => void;
+  onToken: (text: string) => void;
+  onSources: (sources: GroundingSource[]) => void;
+}): Promise<ChainStreamResult> {
+  const activeProviders = (options.providersOverride ?? PROVIDERS).filter((p) => p.isConfigured());
+  const timeoutMs = options.timeoutMs ?? DEFAULT_PROVIDER_TIMEOUT_MS;
+
+  if (activeProviders.length === 0) {
+    return {
+      ok: false,
+      fullText: '',
+      sources: [],
+      partialOnFailure: false,
+    };
+  }
+
+  for (const provider of activeProviders) {
+    if (options.clientSignal.aborted) {
+      return { ok: false, fullText: '', sources: [], partialOnFailure: false };
+    }
+
+    // Up to 2 attempts per provider (1 initial + 1 retry with backoff if no tokens emitted)
+    for (let attempt = 0; attempt < 2; attempt++) {
+      if (options.clientSignal.aborted) {
+        return { ok: false, fullText: '', sources: [], partialOnFailure: false };
+      }
+
+      const attemptController = new AbortController();
+      let timedOut = false;
+
+      const onClientAbort = () => attemptController.abort();
+      options.clientSignal.addEventListener('abort', onClientAbort, { once: true });
+
+      const timeoutHandle = setTimeout(() => {
+        timedOut = true;
+        attemptController.abort();
+      }, timeoutMs);
+
+      let emittedAnyToken = false;
+      let providerFullText = '';
+      let providerSources: GroundingSource[] = [];
+
+      try {
+        await provider.streamReply({
+          systemInstruction: options.systemInstruction,
+          messages: options.messages,
+          signal: attemptController.signal,
+          onToken: (chunk) => {
+            if (!emittedAnyToken) {
+              emittedAnyToken = true;
+              options.onMeta?.(provider.id);
+            }
+            providerFullText += chunk;
+            options.onToken(chunk);
+          },
+          onSources: (sources) => {
+            providerSources = sources;
+            options.onSources(sources);
+          },
+        });
+
+        clearTimeout(timeoutHandle);
+        options.clientSignal.removeEventListener('abort', onClientAbort);
+
+        if (providerFullText.trim().length > 0) {
+          return {
+            ok: true,
+            providerId: provider.id,
+            fullText: providerFullText,
+            sources: providerSources,
+            partialOnFailure: false,
+          };
+        }
+
+        // Empty response with no tokens: retry once or move to next provider
+        if (attempt === 0) {
+          await sleep(RETRY_BACKOFF_MS, options.clientSignal);
+          continue;
+        }
+        break;
+      } catch (err) {
+        clearTimeout(timeoutHandle);
+        options.clientSignal.removeEventListener('abort', onClientAbort);
+
+        if (options.clientSignal.aborted) {
+          return {
+            ok: false,
+            providerId: provider.id,
+            fullText: providerFullText,
+            sources: providerSources,
+            partialOnFailure: emittedAnyToken,
+          };
+        }
+
+        // If stream already emitted tokens mid-answer, report partial failure without splicing another provider's text
+        if (emittedAnyToken) {
+          return {
+            ok: false,
+            providerId: provider.id,
+            fullText: providerFullText,
+            sources: providerSources,
+            partialOnFailure: true,
+          };
+        }
+
+        const classified =
+          err instanceof ProviderCallError
+            ? err
+            : timedOut
+              ? new ProviderCallError('Provider timeout.', 'timeout', true)
+              : new ProviderCallError('Provider error.', 'upstream', true);
+
+        if (classified.retryable && attempt === 0) {
+          await sleep(RETRY_BACKOFF_MS, options.clientSignal);
+          continue;
+        }
+        break;
+      }
+    }
+  }
+
+  return {
+    ok: false,
+    fullText: '',
+    sources: [],
+    partialOnFailure: false,
+  };
+}

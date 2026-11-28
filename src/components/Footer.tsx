@@ -1,44 +1,47 @@
 import { motion } from 'motion/react';
-import { BarChart3, RotateCcw } from 'lucide-react';
+import { BarChart3, Command, RotateCcw } from 'lucide-react';
 import { portfolioConfig } from '../data/portfolioConfig';
 import { useDeviceCapabilities } from '../hooks/useDeviceCapabilities';
 
 interface FooterProps {
   onOpenAnalytics: () => void;
   onReplayIntro: () => void;
+  onOpenCommandPalette: () => void;
 }
 
-export function Footer({ onOpenAnalytics, onReplayIntro }: FooterProps) {
+export function Footer({
+  onOpenAnalytics,
+  onReplayIntro,
+  onOpenCommandPalette,
+}: FooterProps) {
   const { reducedMotion } = useDeviceCapabilities();
   const year = new Date().getFullYear();
 
   return (
-    <footer className="border-t border-white/[0.08] bg-[#09070D] py-14">
+    <footer className="border-t border-[var(--vn-border)] bg-[var(--vn-canvas)] py-14">
       <div className="mx-auto max-w-6xl px-4 sm:px-8 2xl:max-w-7xl">
-        {/* Developer Identity & Animated Signature Block */}
-        <div className="flex flex-col items-start justify-between gap-8 border-b border-white/[0.08] pb-10 md:flex-row md:items-end">
+        <div className="flex flex-col items-start justify-between gap-8 border-b border-[var(--vn-border)] pb-10 md:flex-row md:items-end">
           <div>
             <motion.p
               initial={reducedMotion ? false : { opacity: 0, y: 10 }}
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true, amount: 0.5 }}
               transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
-              className="font-mono text-xs font-semibold tracking-[0.22em] text-[#FF557F]"
+              className="font-mono text-xs font-semibold tracking-[0.22em] text-[var(--vn-accent-crimson)]"
             >
               {portfolioConfig.brand.signature}
             </motion.p>
 
             <div className="mt-3 flex items-center gap-4">
               <div>
-                <h2 className="font-display text-2xl font-bold tracking-tight text-[#F5F1F7]">
+                <h2 className="font-display text-2xl font-bold tracking-tight text-[var(--vn-ink)]">
                   {portfolioConfig.personal.displayName}
                 </h2>
-                <p className="mt-0.5 text-sm text-[#A69EAC]">
+                <p className="mt-0.5 text-sm text-[var(--vn-muted)]">
                   {portfolioConfig.personal.title}
                 </p>
               </div>
 
-              {/* Animated Signature Stroke */}
               <svg
                 viewBox="0 0 120 40"
                 className="h-9 w-28 shrink-0"
@@ -77,7 +80,7 @@ export function Footer({ onOpenAnalytics, onReplayIntro }: FooterProps) {
             />
           </div>
 
-          <div className="flex flex-wrap items-center gap-6 text-sm text-[#A69EAC]">
+          <div className="flex flex-wrap items-center gap-5 text-sm text-[var(--vn-muted)]">
             <a
               href={`mailto:${portfolioConfig.social.email}`}
               className="transition-colors hover:text-[#FF557F]"
@@ -102,8 +105,16 @@ export function Footer({ onOpenAnalytics, onReplayIntro }: FooterProps) {
             </a>
             <button
               type="button"
+              onClick={onOpenCommandPalette}
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--vn-muted)] transition-colors hover:text-[var(--vn-ink)] focus-visible:outline-2 focus-visible:outline-[#9272FF]"
+            >
+              <Command className="h-3.5 w-3.5 text-[#9272FF]" />
+              <span>Quick Menu</span>
+            </button>
+            <button
+              type="button"
               onClick={onReplayIntro}
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-[#A69EAC] transition-colors hover:text-[#FF557F] focus-visible:outline-2 focus-visible:outline-[#FF557F]"
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--vn-muted)] transition-colors hover:text-[#FF557F] focus-visible:outline-2 focus-visible:outline-[#FF557F]"
             >
               <RotateCcw className="h-3.5 w-3.5 text-[#FF557F]" />
               <span>Replay Intro</span>
@@ -111,7 +122,7 @@ export function Footer({ onOpenAnalytics, onReplayIntro }: FooterProps) {
             <button
               type="button"
               onClick={onOpenAnalytics}
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-[#A69EAC] transition-colors hover:text-[#F5F1F7] focus-visible:outline-2 focus-visible:outline-[#9272FF]"
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--vn-muted)] transition-colors hover:text-[var(--vn-ink)] focus-visible:outline-2 focus-visible:outline-[#9272FF]"
             >
               <BarChart3 className="h-3.5 w-3.5 text-[#9272FF]" />
               <span>Owner Analytics</span>
@@ -119,8 +130,7 @@ export function Footer({ onOpenAnalytics, onReplayIntro }: FooterProps) {
           </div>
         </div>
 
-        {/* Quiet Bottom Copyright */}
-        <div className="mt-6 flex flex-col items-start justify-between gap-2 text-xs text-[#A69EAC] sm:flex-row sm:items-center">
+        <div className="mt-6 flex flex-col items-start justify-between gap-2 text-xs text-[var(--vn-muted)] sm:flex-row sm:items-center">
           <p>
             &copy; {year} {portfolioConfig.personal.displayName} · {portfolioConfig.brand.domain}
           </p>

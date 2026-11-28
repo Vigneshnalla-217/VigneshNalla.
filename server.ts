@@ -1,52 +1,54 @@
 import 'dotenv/config';
+import compression from 'compression';
 import crypto from 'crypto';
 import express, { NextFunction, Request, Response } from 'express';
 import fs from 'fs';
-import nodemailer from 'nodemailer';
+import helmet from 'helmet';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { createServer as createViteServer } from 'vite';
+import {
+  formatSseChunk,
+  handleAskStatus,
+  prepareAskRequest,
+  pruneAskStores,
+} from './api/_lib/askHandler.js';
+import {
+  contactLimiter,
+  githubLimiter,
+  handleContactSubmission,
+  handleGitHubActivity,
+  handleHealth,
+  HandlerResult,
+} from './api/_lib/handlers.js';
+import { sanitizeText, SlidingWindowRateLimiter } from './api/_lib/security.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
-const TARGET_EMAIL = 'vigneshnalla28@gmail.com';
 const DATA_DIR = path.resolve(__dirname, 'data');
 const ANALYTICS_FILE = path.join(DATA_DIR, 'analytics.json');
 const OWNER_AUTH_FILE = path.join(DATA_DIR, 'owner-auth.json');
 
-// Session signing secret: use env var or strong per-process random bytes
 const SESSION_SECRET =
   process.env.ANALYTICS_SESSION_SECRET?.trim() || crypto.randomBytes(32).toString('hex');
-// Ephemeral daily salt for privacy-preserving unique visitor counting (never stores raw IP)
 const VISITOR_HASH_SALT = crypto.randomBytes(24).toString('hex');
 
-// --- Rate limiters ---
-const contactRateMap = new Map<string, number[]>();
-const authRateMap = new Map<string, number[]>();
-const trackRateMap = new Map<string, number[]>();
+// --- Rate limiters with bounded periodic cleanup ---
+const globalApiLimiter = new SlidingWindowRateLimiter(6000);
+const authRateLimiter = new SlidingWindowRateLimiter(3000);
+const trackRateLimiter = new SlidingWindowRateLimiter(6000);
 
-function isRateLimited(map: Map<string, number[]>, key: string, windowMs: number, maxHits: number): boolean {
-  const now = Date.now();
-  const hits = (map.get(key) || []).filter((t) => now - t < windowMs);
-  if (hits.length >= maxHits) {
-    map.set(key, hits);
-    return true;
-  }
-  hits.push(now);
-  map.set(key, hits);
-  return false;
-}
-
-function sanitizeText(value: unknown, maxLen: number): string {
-  if (typeof value !== 'string') return '';
-  return value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').trim().slice(0, maxLen);
-}
-
-function isValidEmail(email: string): boolean {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) && email.length <= 254;
-}
+const pruneTimer = setInterval(() => {
+  globalApiLimiter.prune(5 * 60 * 1000);
+  authRateLimiter.prune(15 * 60 * 1000);
+  trackRateLimiter.prune(5 * 60 * 1000);
+  contactLimiter.prune(15 * 60 * 1000);
+  pruneAskStores();
+  githubLimiter.prune(5 * 60 * 1000);
+}, 5 * 60 * 1000);
+pruneTimer.unref();
 
 // --- Analytics Persistence (Zero Fake Data) ---
 type TrafficSource = 'Direct' | 'Instagram' | 'GitHub' | 'Search' | 'Other';
@@ -257,22 +259,174 @@ function requireOwnerAuth(req: Request, res: Response, next: NextFunction) {
   next();
 }
 
-function isEmailDeliveryConfigured(): boolean {
-  const hasGmail = Boolean(process.env.GMAIL_USER?.trim() && process.env.GMAIL_APP_PASSWORD?.trim());
-  const hasResend = Boolean(process.env.RESEND_API_KEY?.trim());
-  return hasGmail || hasResend;
+function sendHandlerResult(res: Response, result: HandlerResult) {
+  if (result.headers) {
+    for (const [key, value] of Object.entries(result.headers)) {
+      res.setHeader(key, value);
+    }
+  }
+  res.status(result.status).json(result.body);
 }
 
 async function startServer() {
+  const isProd = process.env.NODE_ENV === 'production';
   const app = express();
   app.set('trust proxy', 1);
-  app.use(express.json({ limit: '16kb' }));
 
+  // Gzip / Brotli compression (disabled for SSE stream so tokens flush immediately)
+  app.use(
+    compression({
+      filter: (req, res) => {
+        if (req.path === '/api/ask') return false;
+        return compression.filter(req, res);
+      },
+    })
+  );
+
+  // Security headers (iframe-compatible for AI Studio preview)
+  app.use(
+    helmet({
+      xFrameOptions: false,
+      crossOriginEmbedderPolicy: false,
+      referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
+      contentSecurityPolicy: isProd
+        ? {
+            directives: {
+              defaultSrc: ["'self'"],
+              scriptSrc: [
+                "'self'",
+                "'unsafe-inline'",
+                "'wasm-unsafe-eval'",
+                'https://cdn.jsdelivr.net',
+                'https://challenges.cloudflare.com',
+              ],
+              styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+              fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'],
+              imgSrc: ["'self'", 'data:', 'blob:'],
+              connectSrc: [
+                "'self'",
+                'https://cdn.jsdelivr.net',
+                'https://pypi.org',
+                'https://files.pythonhosted.org',
+              ],
+              workerSrc: ["'self'", 'blob:'],
+              frameSrc: ['https://challenges.cloudflare.com'],
+              objectSrc: ["'none'"],
+              baseUri: ["'self'"],
+              formAction: ["'self'"],
+            },
+          }
+        : false,
+    })
+  );
+
+  // Request timeout guard (allow longer streaming window on /api/ask)
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    const ms = req.path === '/api/ask' ? 65000 : 15000;
+    req.setTimeout(ms);
+    res.setTimeout(ms);
+    next();
+  });
+
+  app.use(express.json({ limit: '32kb' }));
+
+  // Global per-IP API rate limit
+  app.use('/api', (req: Request, res: Response, next: NextFunction) => {
+    const clientIp = req.ip || 'unknown';
+    const check = globalApiLimiter.isLimited(clientIp, 60 * 1000, 120);
+    if (check.limited) {
+      res.setHeader('Retry-After', String(check.retryAfterSec));
+      res.status(429).json({ error: 'Too many requests. Please slow down briefly.' });
+      return;
+    }
+    next();
+  });
+
+  // --- Shared Serverless-Compatible API Routes ---
   app.get('/api/health', (_req: Request, res: Response) => {
-    res.json({
-      ok: true,
-      contactConfigured: isEmailDeliveryConfigured(),
+    sendHandlerResult(res, handleHealth());
+  });
+
+  app.post('/api/contact', async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const result = await handleContactSubmission(
+        (req.body ?? {}) as Record<string, unknown>,
+        req.ip || 'unknown'
+      );
+      sendHandlerResult(res, result);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.get('/api/ask-status', (_req: Request, res: Response) => {
+    sendHandlerResult(res, handleAskStatus());
+  });
+
+  app.post('/api/ask', async (req: Request, res: Response) => {
+    const prepared = prepareAskRequest(
+      (req.body ?? {}) as Record<string, unknown>,
+      req.ip || 'unknown'
+    );
+
+    if (prepared.kind === 'http-error') {
+      if (prepared.headers) {
+        for (const [key, value] of Object.entries(prepared.headers)) {
+          res.setHeader(key, value);
+        }
+      }
+      res.status(prepared.status).json(prepared.body);
+      return;
+    }
+
+    res.status(200);
+    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+    if (typeof res.flushHeaders === 'function') {
+      res.flushHeaders();
+    }
+
+    const controller = new AbortController();
+    res.on('close', () => {
+      if (!res.writableFinished) {
+        controller.abort();
+      }
     });
+
+    try {
+      await prepared.run((evt) => {
+        if (!res.writableEnded && !controller.signal.aborted) {
+          res.write(formatSseChunk(evt));
+        }
+      }, controller.signal);
+    } catch {
+      if (!res.writableEnded && !controller.signal.aborted) {
+        res.write(
+          formatSseChunk({
+            event: 'error',
+            data: {
+              error: "I'm busy right now. Please try again in a minute, or email Vignesh.",
+              canRetry: true,
+            },
+          })
+        );
+      }
+    } finally {
+      if (!res.writableEnded) {
+        res.end();
+      }
+    }
+  });
+
+  app.get('/api/github', async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const result = await handleGitHubActivity(req.ip || 'unknown');
+      sendHandlerResult(res, result);
+    } catch (err) {
+      next(err);
+    }
   });
 
   // --- Privacy-Conscious Website Analytics Tracking ---
@@ -283,7 +437,7 @@ async function startServer() {
     }
 
     const clientIp = req.ip || 'unknown';
-    if (isRateLimited(trackRateMap, clientIp, 60 * 1000, 30)) {
+    if (trackRateLimiter.isLimited(clientIp, 60 * 1000, 30).limited) {
       res.status(204).end();
       return;
     }
@@ -297,7 +451,6 @@ async function startServer() {
     const device = classifyDevice(userAgent, deviceHint);
     const today = new Date().toISOString().slice(0, 10);
 
-    // Ephemeral daily anonymous hash (no raw IP or username stored)
     const anonymousVisitorHash = crypto
       .createHmac('sha256', VISITOR_HASH_SALT)
       .update(`${today}|${clientIp}|${userAgent}`)
@@ -316,7 +469,6 @@ async function startServer() {
     if (!bucket) {
       bucket = { date: today, visitors: 0, pageViews: 0, seenHashes: [] };
       store.daily.push(bucket);
-      // Retain up to 30 recent days
       if (store.daily.length > 30) {
         store.daily = store.daily.slice(-30);
       }
@@ -364,7 +516,6 @@ async function startServer() {
     ensureDataDir();
     const record = hashPasscode(passcode);
     try {
-      // Atomic exclusive write prevents concurrent first-run claim races
       fs.writeFileSync(OWNER_AUTH_FILE, JSON.stringify(record, null, 2), {
         encoding: 'utf-8',
         flag: 'wx',
@@ -380,7 +531,9 @@ async function startServer() {
 
   app.post('/api/analytics/login', (req: Request, res: Response) => {
     const clientIp = req.ip || 'unknown';
-    if (isRateLimited(authRateMap, clientIp, 15 * 60 * 1000, 8)) {
+    const check = authRateLimiter.isLimited(clientIp, 15 * 60 * 1000, 8);
+    if (check.limited) {
+      res.setHeader('Retry-After', String(check.retryAfterSec));
       res.status(429).json({ error: 'Too many login attempts. Please wait 15 minutes.' });
       return;
     }
@@ -432,136 +585,12 @@ async function startServer() {
     });
   });
 
-  // --- Contact Form Notification (Gmail SMTP or Resend API) ---
-  app.post('/api/contact', async (req: Request, res: Response) => {
-    const clientIp = req.ip || 'unknown';
-    if (isRateLimited(contactRateMap, clientIp, 10 * 60 * 1000, 5)) {
-      res.status(429).json({
-        delivered: false,
-        error: 'Too many requests. Please wait a few minutes or send an email directly.',
-      });
-      return;
-    }
-
-    const name = sanitizeText(req.body?.name, 100);
-    const email = sanitizeText(req.body?.email, 254);
-    const subject = sanitizeText(req.body?.subject, 160);
-    const message = sanitizeText(req.body?.message, 4000);
-
-    if (name.length < 2) {
-      res.status(400).json({ delivered: false, error: 'Please enter your name (at least 2 characters).' });
-      return;
-    }
-    if (!isValidEmail(email)) {
-      res.status(400).json({ delivered: false, error: 'Please enter a valid email address.' });
-      return;
-    }
-    if (subject.length < 2) {
-      res.status(400).json({ delivered: false, error: 'Please enter a subject.' });
-      return;
-    }
-    if (message.length < 10) {
-      res.status(400).json({ delivered: false, error: 'Please write a message of at least 10 characters.' });
-      return;
-    }
-
-    const gmailUser = process.env.GMAIL_USER?.trim();
-    const gmailAppPassword = process.env.GMAIL_APP_PASSWORD?.trim();
-    const resendApiKey = process.env.RESEND_API_KEY?.trim();
-
-    if (!gmailUser && !resendApiKey) {
-      res.status(503).json({
-        delivered: false,
-        configured: false,
-        error:
-          'Direct Gmail notification credentials are not configured on this server yet. Use your email app below to send this message directly to Vignesh.',
-      });
-      return;
-    }
-
-    // Option 1: Direct Gmail SMTP notification via Nodemailer
-    if (gmailUser && gmailAppPassword) {
-      try {
-        const transporter = nodemailer.createTransport({
-          service: 'gmail',
-          auth: {
-            user: gmailUser,
-            pass: gmailAppPassword,
-          },
-        });
-
-        await transporter.sendMail({
-          from: `"Portfolio Contact" <${gmailUser}>`,
-          to: TARGET_EMAIL,
-          replyTo: email,
-          subject: `[vigneshnalla.com] ${subject}`,
-          text: `New portfolio contact submission\n\nVisitor Name: ${name}\nVisitor Email: ${email}\nSubject: ${subject}\n\nMessage:\n${message}`,
-        });
-
-        res.status(200).json({
-          delivered: true,
-          message: `Your message has been delivered to ${TARGET_EMAIL}.`,
-        });
-        return;
-      } catch {
-        // Fall through to Resend if configured, otherwise report honest failure
-        if (!resendApiKey) {
-          res.status(502).json({
-            delivered: false,
-            configured: true,
-            error: 'Gmail notification delivery failed. Please use your email app below.',
-          });
-          return;
-        }
-      }
-    }
-
-    // Option 2: Resend REST API
-    if (resendApiKey) {
-      try {
-        const fromAddress =
-          process.env.CONTACT_FROM_EMAIL?.trim() || 'Portfolio Contact <onboarding@resend.dev>';
-        const response = await fetch('https://api.resend.com/emails', {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${resendApiKey}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            from: fromAddress,
-            to: [TARGET_EMAIL],
-            reply_to: email,
-            subject: `[vigneshnalla.com] ${subject}`,
-            text: `New portfolio contact submission\n\nVisitor Name: ${name}\nVisitor Email: ${email}\nSubject: ${subject}\n\nMessage:\n${message}`,
-          }),
-        });
-
-        if (!response.ok) {
-          res.status(502).json({
-            delivered: false,
-            configured: true,
-            error: 'The email provider could not deliver the message right now. Please try your email app below.',
-          });
-          return;
-        }
-
-        res.status(200).json({
-          delivered: true,
-          message: `Your message has been delivered to ${TARGET_EMAIL}.`,
-        });
-        return;
-      } catch {
-        res.status(502).json({
-          delivered: false,
-          configured: true,
-          error: 'Network error while sending notification. Please try your email app below.',
-        });
-        return;
-      }
-    }
+  // Unknown API routes return clean JSON 404
+  app.use('/api', (_req: Request, res: Response) => {
+    res.status(404).json({ error: 'API endpoint not found.' });
   });
 
-  if (process.env.NODE_ENV !== 'production') {
+  if (!isProd) {
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
@@ -569,15 +598,51 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distPath = path.resolve(__dirname, 'dist');
-    app.use(express.static(distPath));
+    app.use(
+      '/assets',
+      express.static(path.join(distPath, 'assets'), {
+        maxAge: '1y',
+        immutable: true,
+      })
+    );
+    app.use(
+      express.static(distPath, {
+        maxAge: '1h',
+        setHeaders(res, filePath) {
+          if (filePath.endsWith('.html')) {
+            res.setHeader('Cache-Control', 'no-cache, max-age=0, must-revalidate');
+          }
+        },
+      })
+    );
     app.get('*', (_req: Request, res: Response) => {
+      res.setHeader('Cache-Control', 'no-cache, max-age=0, must-revalidate');
       res.sendFile(path.join(distPath, 'index.html'));
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Server listening on http://0.0.0.0:${PORT}`);
+  // Global error handler
+  app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    console.error('Unhandled server error:', err instanceof Error ? err.message : 'Unknown error');
+    if (res.headersSent) return;
+    res.status(500).json({ error: 'Internal server error.' });
   });
+
+  const server = app.listen(PORT, '0.0.0.0', () => {
+    console.log(`Server listening on http://0.0.0.0:${PORT} (${isProd ? 'production' : 'development'})`);
+  });
+
+  const shutdown = (signal: string) => {
+    console.log(`Received ${signal}, shutting down gracefully...`);
+    clearInterval(pruneTimer);
+    server.close(() => {
+      process.exit(0);
+    });
+    setTimeout(() => process.exit(1), 8000).unref();
+  };
+
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+  process.on('SIGINT', () => shutdown('SIGINT'));
 }
 
 startServer();

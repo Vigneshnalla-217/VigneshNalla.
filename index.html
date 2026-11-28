@@ -6,7 +6,7 @@
     <title>Vignesh Nalla | Student &amp; Aspiring Software Developer</title>
     <meta
       name="description"
-      content="Welcome to the personal portfolio of Vignesh Nalla, an MPC student and aspiring software developer learning Python and Java."
+      content="Personal portfolio of Vignesh Nalla, an Intermediate 2nd Year MPC student learning Python, Java, and AI foundations."
     />
     <meta name="author" content="Vignesh Nalla" />
     <meta name="robots" content="index, follow" />
@@ -14,29 +14,62 @@
     <link rel="canonical" href="https://vigneshnalla.com/" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
 
+    <!-- Preload optimized hero portrait -->
+    <link
+      rel="preload"
+      as="image"
+      type="image/avif"
+      href="/assets/vignesh-portrait-800.avif"
+      imagesrcset="/assets/vignesh-portrait-480.avif 480w, /assets/vignesh-portrait-800.avif 800w"
+      imagesizes="(max-width: 767px) 320px, 420px"
+      fetchpriority="high"
+    />
+
     <!-- Open Graph -->
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Vignesh Nalla" />
     <meta property="og:title" content="Vignesh Nalla | Student &amp; Aspiring Software Developer" />
     <meta
       property="og:description"
-      content="Welcome to the personal portfolio of Vignesh Nalla, an MPC student and aspiring software developer learning Python and Java."
+      content="Personal portfolio of Vignesh Nalla, an Intermediate 2nd Year MPC student learning Python, Java, and AI foundations."
     />
     <meta property="og:url" content="https://vigneshnalla.com/" />
+    <meta property="og:image" content="https://vigneshnalla.com/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Vignesh Nalla — Student & Aspiring Software Developer" />
 
     <!-- Twitter / X -->
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="Vignesh Nalla | Student &amp; Aspiring Software Developer" />
     <meta
       name="twitter:description"
-      content="Welcome to the personal portfolio of Vignesh Nalla, an MPC student and aspiring software developer learning Python and Java."
+      content="Personal portfolio of Vignesh Nalla, an Intermediate 2nd Year MPC student learning Python, Java, and AI foundations."
     />
+    <meta name="twitter:image" content="https://vigneshnalla.com/og-image.png" />
+
+    <!-- Safe theme bootstrap (prevents flash before React mounts) -->
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('vn_theme');
+          var root = document.documentElement;
+          if (saved === 'light') {
+            root.classList.remove('dark');
+            root.classList.add('light');
+          } else {
+            root.classList.add('dark');
+            root.classList.remove('light');
+          }
+        } catch (e) {}
+      })();
+    </script>
 
     <!-- Typography: Outfit (Display), Plus Jakarta Sans (Body), JetBrains Mono (Code/Tabular) -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Outfit:wght@500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Outfit:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
 
@@ -47,6 +80,7 @@
         "@type": "Person",
         "name": "Vignesh Nalla",
         "url": "https://vigneshnalla.com",
+        "image": "https://vigneshnalla.com/og-image.png",
         "email": "mailto:vigneshnalla28@gmail.com",
         "jobTitle": "Student & Aspiring Software Developer",
         "description": "Intermediate 2nd Year MPC student exploring software development through Python and Java.",
@@ -58,8 +92,20 @@
       }
     </script>
   </head>
-  <body class="bg-[#09070D] text-[#F5F1F7] antialiased selection:bg-[#FF557F]/30 selection:text-[#F5F1F7]">
+  <body class="antialiased selection:bg-[#FF557F]/30">
     <div id="root"></div>
+    <noscript>
+      <div style="max-width:720px;margin:48px auto;padding:24px;font-family:sans-serif;line-height:1.6;">
+        <h1>Vignesh Nalla</h1>
+        <p><strong>Student &amp; Aspiring Software Developer</strong> · Intermediate 2nd Year (MPC)</p>
+        <p>Learning Python, Java, and AI foundations.</p>
+        <ul>
+          <li>Email: <a href="mailto:vigneshnalla28@gmail.com">vigneshnalla28@gmail.com</a></li>
+          <li>GitHub: <a href="https://github.com/Vigneshnalla-217">github.com/Vigneshnalla-217</a></li>
+          <li>Instagram: <a href="https://www.instagram.com/imvigneshnalla/">@imvigneshnalla</a></li>
+        </ul>
+      </div>
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

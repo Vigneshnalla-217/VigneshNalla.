@@ -1,7 +1,7 @@
 /**
  * Centralized Portfolio Configuration for Vignesh Nalla.
  *
- * Update any personal details, profile photo, skills, AI tools,
+ * Update any personal details, profile photo, resume URL, skills, AI tools,
  * AI concepts, projects, education entries, certifications, goals,
  * or social links here without touching UI component files.
  */
@@ -16,6 +16,21 @@ export interface SkillItem {
   sampleOutput: string;
   codeLanguage: string;
   accentHex: string;
+}
+
+export interface LearningTopic {
+  id: string;
+  title: string;
+  track: 'Python' | 'Java' | 'MPC & CS' | 'AI & Web';
+  stage: 'Done' | 'Learning' | 'Next';
+  note: string;
+}
+
+export interface PythonPlaygroundSnippet {
+  id: string;
+  title: string;
+  tag: string;
+  code: string;
 }
 
 export type AIToolCategory = 'Currently Using' | 'Learning' | 'Interested in Exploring';
@@ -64,7 +79,8 @@ export interface ProjectItem {
 export interface JourneyStage {
   id: string;
   stepNumber: string;
-  phase: string;
+  phase: 'Now' | 'Next' | 'Future';
+  phaseLabel: string;
   title: string;
   summary: string;
   highlights: string[];
@@ -116,13 +132,48 @@ export const portfolioConfig = {
     ],
     heroIntro:
       'Curious mind. Future-focused. Currently exploring the world of code and artificial intelligence through Python and Java, one idea at a time.',
+    // Set to a file path (e.g. '/Vignesh-Nalla-Resume.pdf') when your resume is ready.
+    // While null, the download button stays automatically hidden.
+    resumeUrl: null as string | null,
+    resumeLabel: 'Download Resume',
     profilePhoto: {
-      src: '/assets/aistudio/file_00000000cc3c8207b9dc1f1d0f92e8b1_6157f590.png',
-      alt: 'Professional portrait of Vignesh Nalla wearing a dark blazer and white collared shirt',
+      // Drop a transparent-background PNG named vignesh-cutout.png into public/assets/
+      // to switch into floating aurora cutout mode automatically.
+      cutoutSrc: '/assets/vignesh-cutout.png',
+      webp800: '/assets/vignesh-portrait-800.webp',
+      webp480: '/assets/vignesh-portrait-480.webp',
+      avif800: '/assets/vignesh-portrait-800.avif',
+      avif480: '/assets/vignesh-portrait-480.avif',
+      width: 800,
+      height: 800,
+      alt: 'Portrait of Vignesh Nalla wearing a dark blazer and white collared shirt',
     },
     floatingHighlights: [
       { label: 'Education', value: 'MPC · 2nd Year' },
       { label: 'Current Stack', value: 'Python & Java' },
+    ],
+    heroCodeSnippets: [
+      {
+        label: 'learn.py',
+        language: 'Python',
+        lines: [
+          'def solve_step(topic: str) -> str:',
+          '    return f"Mastering {topic} one line at a time"',
+          '',
+          'print(solve_step("Python & MPC Logic"))',
+        ],
+      },
+      {
+        label: 'Builder.java',
+        language: 'Java',
+        lines: [
+          'public class Builder {',
+          '    public static void main(String[] args) {',
+          '        System.out.println("MPC -> Software Engineer");',
+          '    }',
+          '}',
+        ],
+      },
     ],
   },
 
@@ -137,12 +188,9 @@ export const portfolioConfig = {
 
   navigation: [
     { id: 'home', label: 'Home' },
-    { id: 'about', label: 'About' },
-    { id: 'journey', label: 'Journey' },
+    { id: 'story', label: 'Story' },
     { id: 'skills', label: 'Skills' },
-    { id: 'ai-tools', label: 'AI & Innovation' },
     { id: 'projects', label: 'Projects' },
-    { id: 'education', label: 'Education' },
     { id: 'contact', label: 'Contact' },
   ],
 
@@ -181,7 +229,8 @@ export const portfolioConfig = {
     {
       id: 'stage-mpc',
       stepNumber: '01',
-      phase: 'Current Stage',
+      phase: 'Now',
+      phaseLabel: 'Now · Academic Foundation',
       title: 'Intermediate 2nd Year — MPC',
       summary:
         'Developing strong mathematical intuition and scientific reasoning through Mathematics, Physics, and Chemistry.',
@@ -191,7 +240,8 @@ export const portfolioConfig = {
     {
       id: 'stage-learning',
       stepNumber: '02',
-      phase: 'Current Learning',
+      phase: 'Now',
+      phaseLabel: 'Now · Core Languages',
       title: 'Python, Java & AI Concepts',
       summary:
         'Learning Python and Java fundamentals alongside prompt engineering and how modern AI assistants operate.',
@@ -201,7 +251,8 @@ export const portfolioConfig = {
     {
       id: 'stage-projects',
       stepNumber: '03',
-      phase: 'Next Goal',
+      phase: 'Next',
+      phaseLabel: 'Next · First Shipped Builds',
       title: 'Build practical programming & AI projects',
       summary:
         'Applying classroom logic and Python exercises to build small utilities, study assistants, and publish clean repositories on GitHub.',
@@ -211,7 +262,8 @@ export const portfolioConfig = {
     {
       id: 'stage-career',
       stepNumber: '04',
-      phase: 'Future Goal',
+      phase: 'Future',
+      phaseLabel: 'Future · North Star',
       title: 'Become a professional software & AI developer',
       summary:
         'Growing into a versatile engineer capable of designing reliable software, modern web platforms, and practical AI-powered applications.',
@@ -220,10 +272,86 @@ export const portfolioConfig = {
     },
   ] satisfies JourneyStage[],
 
+  education: {
+    heading: 'Academic Path',
+    subheading:
+      'Building quantitative rigour in Mathematics and Sciences while laying the groundwork for computer science and software engineering.',
+    items: [
+      {
+        id: 'intermediate-mpc',
+        level: 'Intermediate 2nd Year',
+        stream: 'Stream: MPC (Mathematics, Physics, Chemistry)',
+        timeframe: 'Current Academic Stage',
+        description:
+          'Focused on higher-secondary mathematics, mechanics, electromagnetism, and chemical principles—developing the analytical discipline that translates directly into programming logic.',
+        subjects: ['Mathematics', 'Physics', 'Chemistry'],
+        isCurrent: true,
+      },
+    ] satisfies EducationItem[],
+    certifications: [] as CertificationItem[],
+  },
+
+  goals: {
+    heading: 'Where I Am Headed',
+    subheading:
+      'A clear roadmap of the skills, habits, and milestones guiding my transition from student to software developer.',
+    items: [
+      {
+        id: 'goal-1',
+        index: '01',
+        title: 'Improve Python programming',
+        description: 'Move beyond syntax basics into clean functions, data structures, and everyday automation scripts.',
+        category: 'Core Language',
+      },
+      {
+        id: 'goal-2',
+        index: '02',
+        title: 'Learn Java deeply',
+        description: 'Master object-oriented architecture, memory concepts, and reliable application structure.',
+        category: 'Core Language',
+      },
+      {
+        id: 'goal-3',
+        index: '03',
+        title: 'Develop problem-solving skills',
+        description: 'Pair MPC mathematical reasoning with algorithmic thinking to break complex challenges into simple steps.',
+        category: 'Engineering Craft',
+      },
+      {
+        id: 'goal-4',
+        index: '04',
+        title: 'Build real-world software projects',
+        description: 'Turn starter ideas into complete, documented applications published openly on GitHub.',
+        category: 'Execution',
+      },
+      {
+        id: 'goal-5',
+        index: '05',
+        title: 'Explore web development',
+        description: 'Learn how modern frontends, APIs, and responsive interfaces connect into seamless products.',
+        category: 'Web & Systems',
+      },
+      {
+        id: 'goal-6',
+        index: '06',
+        title: 'Understand artificial intelligence',
+        description: 'Study how machine learning models, LLMs, and intelligent tools work beneath the surface.',
+        category: 'Future Frontier',
+      },
+      {
+        id: 'goal-7',
+        index: '07',
+        title: 'Become a professional software developer',
+        description: 'Earn my place in the software industry through consistent practice, integrity, and meaningful work.',
+        category: 'North Star',
+      },
+    ] satisfies GoalItem[],
+  },
+
   skills: {
     heading: 'Foundations in Progress',
     subheading:
-      'Every expert started at line one. Here are the programming languages I am actively learning right now—honestly represented without inflated percentages.',
+      'Every expert started at line one. Here are the programming languages, live Python exercises, and AI concepts I am actively learning right now—honestly represented without inflated percentages.',
     items: [
       {
         id: 'python',
@@ -257,6 +385,112 @@ export const portfolioConfig = {
       },
     ] satisfies SkillItem[],
     upcomingTopics: ['HTML & CSS', 'JavaScript & TypeScript', 'Git & GitHub', 'Data Structures', 'Python AI Libraries'],
+    learningTopics: [
+      {
+        id: 'topic-py-syntax',
+        title: 'Python Variables, Loops & Functions',
+        track: 'Python',
+        stage: 'Done',
+        note: 'Core syntax, conditionals, loops, and reusable helper functions.',
+      },
+      {
+        id: 'topic-mpc-math',
+        title: 'MPC Trigonometry, Kinematics & Vectors',
+        track: 'MPC & CS',
+        stage: 'Done',
+        note: 'Quantitative reasoning applied directly to physics and geometry code.',
+      },
+      {
+        id: 'topic-py-ds',
+        title: 'Lists, Dictionaries & Problem Solving',
+        track: 'Python',
+        stage: 'Learning',
+        note: 'Structuring beginner algorithms and clean text-processing scripts.',
+      },
+      {
+        id: 'topic-java-oop',
+        title: 'Java Classes, Methods & OOP Basics',
+        track: 'Java',
+        stage: 'Learning',
+        note: 'Practising static typing, constructors, and modular class design.',
+      },
+      {
+        id: 'topic-prompts',
+        title: 'Prompt Engineering & LLM Mechanics',
+        track: 'AI & Web',
+        stage: 'Learning',
+        note: 'Understanding system instructions, context windows, and verification.',
+      },
+      {
+        id: 'topic-git',
+        title: 'Git Workflows & First GitHub Repos',
+        track: 'AI & Web',
+        stage: 'Next',
+        note: 'Publishing clean starter Python and Java repositories openly.',
+      },
+      {
+        id: 'topic-dsa',
+        title: 'Core Data Structures & Algorithms',
+        track: 'MPC & CS',
+        stage: 'Next',
+        note: 'Stacks, queues, recursion, and asymptotic complexity.',
+      },
+      {
+        id: 'topic-py-ai',
+        title: 'Python API Clients & AI Study Tools',
+        track: 'AI & Web',
+        stage: 'Next',
+        note: 'Connecting Python logic to server-side AI workflows.',
+      },
+    ] satisfies LearningTopic[],
+    pythonSnippets: [
+      {
+        id: 'mpc-projectile',
+        title: 'MPC Projectile Math',
+        tag: 'Physics + Python',
+        code: `import math
+
+def projectile_metrics(velocity_ms: float, angle_deg: float, g: float = 9.81):
+    theta = math.radians(angle_deg)
+    max_height = (velocity_ms ** 2 * (math.sin(theta) ** 2)) / (2 * g)
+    flight_time = (2 * velocity_ms * math.sin(theta)) / g
+    range_m = (velocity_ms ** 2 * math.sin(2 * theta)) / g
+    return max_height, flight_time, range_m
+
+v, angle = 24.0, 45.0
+h, t, r = projectile_metrics(v, angle)
+print(f"Launch: {v} m/s at {angle} deg")
+print(f"Max Height: {h:.2f} m | Flight Time: {t:.2f} s | Range: {r:.2f} m")`,
+      },
+      {
+        id: 'fibonacci',
+        title: 'Fibonacci Sequence',
+        tag: 'Algorithms',
+        code: `def fibonacci(n: int) -> list[int]:
+    seq = [0, 1]
+    while len(seq) < n:
+        seq.append(seq[-1] + seq[-2])
+    return seq[:n]
+
+terms = fibonacci(10)
+print("First 10 Fibonacci numbers:", terms)`,
+      },
+      {
+        id: 'primes',
+        title: 'Prime Sieve Check',
+        tag: 'Number Theory',
+        code: `def is_prime(num: int) -> bool:
+    if num < 2:
+        return False
+    for d in range(2, int(num ** 0.5) + 1):
+        if num % d == 0:
+            return False
+    return True
+
+primes = [n for n in range(1, 50) if is_prime(n)]
+print("Primes below 50:", primes)`,
+      },
+    ] satisfies PythonPlaygroundSnippet[],
   },
 
   aiInnovation: {
@@ -482,7 +716,7 @@ export const portfolioConfig = {
   projects: {
     heading: 'Starter Project Ideas',
     subheading:
-      'I have not published independent projects yet. These starter concepts outline the first builds I am planning as I progress in Python, Java, and web development.',
+      'I have not published independent projects yet. Below is my live GitHub feed alongside the first starter blueprints I am planning as I grow in Python, Java, and AI.',
     items: [
       {
         id: 'python-playground',
@@ -524,8 +758,8 @@ export const portfolioConfig = {
           'My personal digital identity at vigneshnalla.com—designed to document my educational path, programming skills, AI journey, and upcoming software projects.',
         plannedScope: [
           'Centralized configuration for effortless updates',
-          'Scroll-driven portrait disintegration & Three.js hero stage',
-          'Direct contact gateway and live GitHub integration as repos launch',
+          'Scroll-driven portrait disintegration & lazy Three.js hero stage',
+          'Direct contact gateway and live cached GitHub integration',
         ],
         technologies: ['React', 'TypeScript', 'Tailwind CSS'],
         visualTheme: 'portfolio',
@@ -533,82 +767,6 @@ export const portfolioConfig = {
         githubUrl: null,
       },
     ] satisfies ProjectItem[],
-  },
-
-  education: {
-    heading: 'Academic Path',
-    subheading:
-      'Building quantitative rigour in Mathematics and Sciences while laying the groundwork for computer science and software engineering.',
-    items: [
-      {
-        id: 'intermediate-mpc',
-        level: 'Intermediate 2nd Year',
-        stream: 'Stream: MPC (Mathematics, Physics, Chemistry)',
-        timeframe: 'Current Academic Stage',
-        description:
-          'Focused on higher-secondary mathematics, mechanics, electromagnetism, and chemical principles—developing the analytical discipline that translates directly into programming logic.',
-        subjects: ['Mathematics', 'Physics', 'Chemistry'],
-        isCurrent: true,
-      },
-    ] satisfies EducationItem[],
-    certifications: [] as CertificationItem[],
-  },
-
-  goals: {
-    heading: 'Where I Am Headed',
-    subheading:
-      'A clear roadmap of the skills, habits, and milestones guiding my transition from student to software developer.',
-    items: [
-      {
-        id: 'goal-1',
-        index: '01',
-        title: 'Improve Python programming',
-        description: 'Move beyond syntax basics into clean functions, data structures, and everyday automation scripts.',
-        category: 'Core Language',
-      },
-      {
-        id: 'goal-2',
-        index: '02',
-        title: 'Learn Java deeply',
-        description: 'Master object-oriented architecture, memory concepts, and reliable application structure.',
-        category: 'Core Language',
-      },
-      {
-        id: 'goal-3',
-        index: '03',
-        title: 'Develop problem-solving skills',
-        description: 'Pair MPC mathematical reasoning with algorithmic thinking to break complex challenges into simple steps.',
-        category: 'Engineering Craft',
-      },
-      {
-        id: 'goal-4',
-        index: '04',
-        title: 'Build real-world software projects',
-        description: 'Turn starter ideas into complete, documented applications published openly on GitHub.',
-        category: 'Execution',
-      },
-      {
-        id: 'goal-5',
-        index: '05',
-        title: 'Explore web development',
-        description: 'Learn how modern frontends, APIs, and responsive interfaces connect into seamless products.',
-        category: 'Web & Systems',
-      },
-      {
-        id: 'goal-6',
-        index: '06',
-        title: 'Understand artificial intelligence',
-        description: 'Study how machine learning models, LLMs, and intelligent tools work beneath the surface.',
-        category: 'Future Frontier',
-      },
-      {
-        id: 'goal-7',
-        index: '07',
-        title: 'Become a professional software developer',
-        description: 'Earn my place in the software industry through consistent practice, integrity, and meaningful work.',
-        category: 'North Star',
-      },
-    ] satisfies GoalItem[],
   },
 
   contact: {

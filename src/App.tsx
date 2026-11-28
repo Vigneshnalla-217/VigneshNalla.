@@ -1,44 +1,87 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
-import { AboutSection } from './components/AboutSection';
-import { AIToolsSection } from './components/AIToolsSection';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { BackToTopButton } from './components/BackToTopButton';
 import { CinematicPreloader } from './components/CinematicPreloader';
 import { ContactSection } from './components/ContactSection';
 import { CustomCursor } from './components/CustomCursor';
-import { EducationSection } from './components/EducationSection';
 import { Footer } from './components/Footer';
-import { GoalsSection } from './components/GoalsSection';
 import { HeroSection } from './components/HeroSection';
-import { JourneySection } from './components/JourneySection';
 import { Navbar } from './components/Navbar';
+import { NotFoundView } from './components/NotFoundView';
 import { ProjectsSection } from './components/ProjectsSection';
+import { ScrollProgressBar } from './components/ScrollProgressBar';
+import { SectionErrorBoundary } from './components/SectionErrorBoundary';
 import { SkillsSection } from './components/SkillsSection';
+import { StorySection } from './components/StorySection';
+import { useDeviceCapabilities } from './hooks/useDeviceCapabilities';
+import { safeMatchMedia, safeStorageGet, safeStorageSet } from './utils/safeBrowser';
 
 const OwnerAnalyticsModal = lazy(() =>
   import('./components/OwnerAnalyticsModal').then((mod) => ({ default: mod.OwnerAnalyticsModal }))
 );
 
+const CommandPalette = lazy(() =>
+  import('./components/CommandPalette').then((mod) => ({ default: mod.CommandPalette }))
+);
+
+const AskVigneshWidget = lazy(() =>
+  import('./components/AskVigneshWidget').then((mod) => ({ default: mod.AskVigneshWidget }))
+);
+
 export default function App() {
-  const [analyticsOpen, setAnalyticsOpen] = useState(false);
-  const [introActive, setIntroActive] = useState<boolean>(() => {
+  const { reducedMotion } = useDeviceCapabilities();
+
+  const [isNotFoundRoute, setIsNotFoundRoute] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return false;
-    try {
-      return sessionStorage.getItem('vn_intro_seen') !== '1';
-    } catch {
-      return true;
-    }
+    const p = window.location.pathname;
+    return p !== '/' && p !== '/index.html';
   });
 
-  const handleReplayIntro = () => {
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    window.scrollTo({ top: 0, behavior: 'auto' });
-    setIntroActive(true);
-  };
+  const [theme, setTheme] = useState<'dark' | 'light'>(() => {
+    const saved = safeStorageGet('local', 'vn_theme');
+    if (saved === 'light' || saved === 'dark') return saved;
+    if (typeof document !== 'undefined' && !document.documentElement.classList.contains('dark')) {
+      return 'light';
+    }
+    return 'dark';
+  });
 
-  // Privacy-conscious pageview tracking (respects Do Not Track, sends only coarse source/device info)
+  const [analyticsOpen, setAnalyticsOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [askOpen, setAskOpen] = useState(false);
+
+  const [introActive, setIntroActive] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    if (safeMatchMedia('(prefers-reduced-motion: reduce)')) return false;
+    return safeStorageGet('session', 'vn_intro_seen') !== '1';
+  });
+
+  // Sync theme to <html> class and localStorage safely
   useEffect(() => {
-    if (typeof window === 'undefined') return;
+    if (typeof document === 'undefined') return;
+    const root = document.documentElement;
+    if (theme === 'dark') {
+      root.classList.add('dark');
+    } else {
+      root.classList.remove('dark');
+    }
+    safeStorageSet('local', 'vn_theme', theme);
+  }, [theme]);
+
+  // Global Ctrl+K / Cmd+K shortcut for Command Palette
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setPaletteOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  // Privacy-conscious pageview tracking (respects Do Not Track)
+  useEffect(() => {
+    if (typeof window === 'undefined' || isNotFoundRoute) return;
     if (navigator.doNotTrack === '1') return;
 
     const params = new URLSearchParams(window.location.search);
@@ -56,41 +99,113 @@ export default function App() {
       }),
       keepalive: true,
     }).catch(() => {
-      // Silently ignore analytics errors so user experience is never interrupted
+      // Silently ignore analytics failures
     });
-  }, []);
+  }, [isNotFoundRoute]);
 
-  // Allow opening Owner Analytics directly via #owner-analytics URL hash
   useEffect(() => {
-    if (window.location.hash === '#owner-analytics') {
+    if (typeof window !== 'undefined' && window.location.hash === '#owner-analytics') {
       setAnalyticsOpen(true);
     }
   }, []);
 
+  const navigateToSection = useCallback(
+    (id: string) => {
+      const el = document.getElementById(id);
+      if (el) {
+        el.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'start' });
+      }
+    },
+    [reducedMotion]
+  );
+
+  const handleToggleTheme = useCallback(() => {
+    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+  }, []);
+
+  const handleReplayIntro = useCallback(() => {
+    if (safeMatchMedia('(prefers-reduced-motion: reduce)')) return;
+    window.scrollTo({ top: 0, behavior: 'auto' });
+    setIntroActive(true);
+  }, []);
+
+  if (isNotFoundRoute) {
+    return (
+      <NotFoundView
+        onBackHome={() => {
+          window.history.replaceState(null, '', '/');
+          setIsNotFoundRoute(false);
+        }}
+      />
+    );
+  }
+
   return (
-    <div className="min-h-screen bg-[#09070D] text-[#F5F1F7]">
+    <div className="min-h-screen bg-[var(--vn-canvas)] text-[var(--vn-ink)]">
+      <ScrollProgressBar />
       <CinematicPreloader active={introActive} onComplete={() => setIntroActive(false)} />
       <CustomCursor />
       <Navbar />
+
       <main>
-        <HeroSection />
-        <AboutSection />
-        <JourneySection />
-        <SkillsSection />
-        <AIToolsSection />
-        <ProjectsSection />
-        <EducationSection />
-        <GoalsSection />
-        <ContactSection />
+        <SectionErrorBoundary>
+          <HeroSection theme={theme} />
+        </SectionErrorBoundary>
+
+        <SectionErrorBoundary>
+          <StorySection />
+        </SectionErrorBoundary>
+
+        <SectionErrorBoundary>
+          <SkillsSection />
+        </SectionErrorBoundary>
+
+        <SectionErrorBoundary>
+          <ProjectsSection />
+        </SectionErrorBoundary>
+
+        <SectionErrorBoundary>
+          <ContactSection />
+        </SectionErrorBoundary>
       </main>
+
       <Footer
         onOpenAnalytics={() => setAnalyticsOpen(true)}
         onReplayIntro={handleReplayIntro}
+        onOpenCommandPalette={() => setPaletteOpen(true)}
       />
+
       <BackToTopButton />
-      <Suspense fallback={null}>
-        <OwnerAnalyticsModal open={analyticsOpen} onClose={() => setAnalyticsOpen(false)} />
-      </Suspense>
+
+      <SectionErrorBoundary silentFallback={null}>
+        <Suspense fallback={null}>
+          <AskVigneshWidget
+            open={askOpen}
+            onOpenChange={setAskOpen}
+            onJumpToContact={() => navigateToSection('contact')}
+          />
+        </Suspense>
+      </SectionErrorBoundary>
+
+      {paletteOpen && (
+        <Suspense fallback={null}>
+          <CommandPalette
+            open={paletteOpen}
+            onClose={() => setPaletteOpen(false)}
+            theme={theme}
+            onToggleTheme={handleToggleTheme}
+            onNavigate={navigateToSection}
+            onOpenAskVignesh={() => setAskOpen(true)}
+            onReplayIntro={handleReplayIntro}
+          />
+        </Suspense>
+      )}
+
+      {analyticsOpen && (
+        <Suspense fallback={null}>
+          <OwnerAnalyticsModal open={analyticsOpen} onClose={() => setAnalyticsOpen(false)} />
+        </Suspense>
+      )}
     </div>
   );
 }
