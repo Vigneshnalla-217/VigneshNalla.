@@ -1,4 +1,9 @@
-import { formatSseChunk, prepareAskRequest } from './_lib/askHandler.js';
+import { formatSseChunk, handleAskStatus, prepareAskRequest } from './_lib/askHandler.js';
+
+export function GET(): Response {
+  const result = handleAskStatus();
+  return Response.json(result.body, { status: result.status, headers: result.headers });
+}
 
 function extractClientIp(request: Request): string {
   const forwarded = request.headers.get('x-forwarded-for');

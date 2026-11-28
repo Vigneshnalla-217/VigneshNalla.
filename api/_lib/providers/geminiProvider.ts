@@ -10,7 +10,10 @@ import {
 } from './types.js';
 
 function getGeminiApiKey(): string | null {
-  const key = process.env.GEMINI_API_KEY?.trim();
+  const key =
+    process.env.GEMINI_API_KEY?.trim() ||
+    process.env.GOOGLE_API_KEY?.trim() ||
+    process.env.GOOGLE_GENERATIVE_AI_API_KEY?.trim();
   if (!key || key === 'MY_GEMINI_API_KEY') return null;
   return key;
 }

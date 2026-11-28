@@ -17,7 +17,7 @@ export interface ProviderStreamParams {
 }
 
 export interface AIProvider {
-  id: 'gemini' | 'openai' | 'anthropic';
+  id: 'gemini' | 'groq' | 'openai' | 'anthropic' | 'openrouter' | 'mistral' | 'deepseek';
   label: string;
   isConfigured: () => boolean;
   streamReply: (params: ProviderStreamParams) => Promise<void>;

@@ -1,25 +1,51 @@
 import { anthropicProvider } from './anthropicProvider.js';
+import {
+  deepseekProvider,
+  groqProvider,
+  mistralProvider,
+  openrouterProvider,
+} from './extraProviders.js';
 import { geminiProvider } from './geminiProvider.js';
 import { openaiProvider } from './openaiProvider.js';
 import { AIProvider, ChatTurn, GroundingSource, ProviderCallError } from './types.js';
 
-const PROVIDERS: readonly AIProvider[] = [geminiProvider, openaiProvider, anthropicProvider];
+const PROVIDERS: readonly AIProvider[] = [
+  geminiProvider,
+  groqProvider,
+  openaiProvider,
+  anthropicProvider,
+  openrouterProvider,
+  mistralProvider,
+  deepseekProvider,
+];
 
 const DEFAULT_PROVIDER_TIMEOUT_MS = 26000;
 const RETRY_BACKOFF_MS = 350;
 
 export function getConfiguredProvidersStatus(): {
-  providers: { gemini: boolean; openai: boolean; anthropic: boolean };
+  providers: {
+    gemini: boolean;
+    groq: boolean;
+    openai: boolean;
+    anthropic: boolean;
+    openrouter: boolean;
+    mistral: boolean;
+    deepseek: boolean;
+  };
   anyConfigured: boolean;
 } {
   const status = {
     gemini: geminiProvider.isConfigured(),
+    groq: groqProvider.isConfigured(),
     openai: openaiProvider.isConfigured(),
     anthropic: anthropicProvider.isConfigured(),
+    openrouter: openrouterProvider.isConfigured(),
+    mistral: mistralProvider.isConfigured(),
+    deepseek: deepseekProvider.isConfigured(),
   };
   return {
     providers: status,
-    anyConfigured: status.gemini || status.openai || status.anthropic,
+    anyConfigured: Object.values(status).some(Boolean),
   };
 }
 

@@ -72,12 +72,16 @@ npm start
 ```
 
 ### Optional Environment Variables (`.env` / Hosting Secrets)
-- **Ask Vignesh Multi-Provider AI Chain** (configure at least one; keys live strictly on the server):
-  - `GEMINI_API_KEY`: Primary provider (`gemini-4-hydrogen` with Google Search grounding & citations).
-  - `OPENAI_API_KEY`: Automatic fallback #1 (ChatGPT models, optional `OPENAI_MODEL`).
-  - `ANTHROPIC_API_KEY`: Automatic fallback #2 (Claude models, optional `ANTHROPIC_MODEL`).
-  - `ASK_DAILY_LIMIT`: Global daily cap across visitors on `POST /api/ask` (default `500`; per-IP limit is `15` messages per `10` minutes).
-  - Check `GET /api/ask-status` to verify which providers are configured (`true`/`false`, no secrets exposed).
+- **Ask Vignesh Multi-Provider AI Chain** (configure at least one; keys live strictly on the server, tried in order with automatic failover):
+  - `GEMINI_API_KEY`: Gemini (`gemini-4-hydrogen` with Google Search grounding -> `gemini-3.1-flash-lite`).
+  - `GROQ_API_KEY`: Groq (`llama-3.3-70b-versatile`, optional `GROQ_MODEL`).
+  - `OPENAI_API_KEY`: OpenAI (`gpt-4o-mini`, optional `OPENAI_MODEL`).
+  - `ANTHROPIC_API_KEY`: Claude (`claude-3-5-haiku-latest`, optional `ANTHROPIC_MODEL`).
+  - `OPENROUTER_API_KEY`: OpenRouter (`openrouter/free`, optional `OPENROUTER_MODEL`).
+  - `MISTRAL_API_KEY`: Mistral (`mistral-small-latest`, optional `MISTRAL_MODEL`).
+  - `DEEPSEEK_API_KEY`: DeepSeek (`deepseek-chat`, optional `DEEPSEEK_MODEL`).
+  - `ASK_DAILY_LIMIT`: Global daily cap across visitors on `POST /api/ask` (default `10000`; per-IP limit is `40` messages per `10` minutes).
+  - Check `GET /api/ask-status` (or `GET /api/ask`) to verify which providers are configured (`true`/`false`, no secrets exposed).
 - `RESEND_API_KEY` + `CONTACT_FROM_EMAIL` (or `GMAIL_USER` + `GMAIL_APP_PASSWORD`): Enables direct server-side email delivery on `/api/contact`. Without credentials, the form offers one-click **Open in Email App** and **Copy Message** buttons and never fakes delivery.
 - `GITHUB_TOKEN`: Optional higher GitHub API rate limit for `/api/github`.
 - `TURNSTILE_SECRET_KEY`: Optional Cloudflare Turnstile verification token check on `/api/contact`.

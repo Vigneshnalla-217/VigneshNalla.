@@ -363,6 +363,10 @@ async function startServer() {
     sendHandlerResult(res, handleAskStatus());
   });
 
+  app.get('/api/ask', (_req: Request, res: Response) => {
+    sendHandlerResult(res, handleAskStatus());
+  });
+
   app.post('/api/ask', async (req: Request, res: Response) => {
     const prepared = prepareAskRequest(
       (req.body ?? {}) as Record<string, unknown>,
