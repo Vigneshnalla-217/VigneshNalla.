@@ -1,11 +1,14 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { ArrowDownRight, ArrowRight, Code2, GraduationCap } from 'lucide-react';
 import { motion } from 'motion/react';
 import { portfolioConfig } from '../data/portfolioConfig';
 import { useDeviceCapabilities } from '../hooks/useDeviceCapabilities';
-import { HeroScene3D } from './HeroScene3D';
 import { PortraitDisintegration } from './PortraitDisintegration';
 import { TiltSurface } from './TiltSurface';
+
+const HeroScene3D = lazy(() =>
+  import('./HeroScene3D').then((mod) => ({ default: mod.HeroScene3D }))
+);
 
 export function HeroSection() {
   const { reducedMotion } = useDeviceCapabilities();
@@ -63,7 +66,9 @@ export function HeroSection() {
       />
 
       {/* Interactive Three.js 3D Stage */}
-      <HeroScene3D />
+      <Suspense fallback={null}>
+        <HeroScene3D />
+      </Suspense>
 
       {/* Subtle ambient code syntax accents (desktop only) */}
       <div

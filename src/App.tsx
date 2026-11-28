@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { AboutSection } from './components/AboutSection';
 import { AIToolsSection } from './components/AIToolsSection';
 import { BackToTopButton } from './components/BackToTopButton';
@@ -11,9 +11,12 @@ import { GoalsSection } from './components/GoalsSection';
 import { HeroSection } from './components/HeroSection';
 import { JourneySection } from './components/JourneySection';
 import { Navbar } from './components/Navbar';
-import { OwnerAnalyticsModal } from './components/OwnerAnalyticsModal';
 import { ProjectsSection } from './components/ProjectsSection';
 import { SkillsSection } from './components/SkillsSection';
+
+const OwnerAnalyticsModal = lazy(() =>
+  import('./components/OwnerAnalyticsModal').then((mod) => ({ default: mod.OwnerAnalyticsModal }))
+);
 
 export default function App() {
   const [analyticsOpen, setAnalyticsOpen] = useState(false);
@@ -85,7 +88,9 @@ export default function App() {
         onReplayIntro={handleReplayIntro}
       />
       <BackToTopButton />
-      <OwnerAnalyticsModal open={analyticsOpen} onClose={() => setAnalyticsOpen(false)} />
+      <Suspense fallback={null}>
+        <OwnerAnalyticsModal open={analyticsOpen} onClose={() => setAnalyticsOpen(false)} />
+      </Suspense>
     </div>
   );
 }

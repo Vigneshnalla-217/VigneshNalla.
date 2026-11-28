@@ -78,10 +78,11 @@ Click **Owner Analytics** in the footer (or visit `/#owner-analytics`) to access
 
 1. **Push Code to GitHub**
    - Create a new repository on [GitHub](https://github.com/Vigneshnalla-217) (for example, `vigneshnalla-portfolio`).
-   - Initialize and push your code:
+   - Verify `src/data/portfolioConfig.ts` is staged (root `.gitignore` ignores only `/data/`, not `src/data/`):
      ```bash
      git init
      git add .
+     git status
      git commit -m "Initial portfolio website"
      git branch -M main
      git remote add origin https://github.com/Vigneshnalla-217/vigneshnalla-portfolio.git
@@ -90,7 +91,8 @@ Click **Owner Analytics** in the footer (or visit `/#owner-analytics`) to access
 2. **Connect GitHub Repository to Vercel**
    - Sign in to [Vercel](https://vercel.com) with your GitHub account.
    - Click **Add New → Project** and import `vigneshnalla-portfolio`.
-   - Framework Preset: **Vite** · Build Command: `npm run build` · Output Directory: `dist`.
+   - `vercel.json` automatically configures Framework Preset **Vite**, Build Command `npm run build`, Output Directory `dist`, and SPA routing while keeping `/api/contact` active via `api/contact.ts`.
+   - *(Optional)* Add `GMAIL_USER` and `GMAIL_APP_PASSWORD` (or `RESEND_API_KEY` + `CONTACT_FROM_EMAIL`) under **Settings → Environment Variables** to enable direct server-side email delivery from `/api/contact`.
    - Click **Deploy**.
 3. **Connect Custom Domain (`vigneshnalla.com`)**
    - In your Vercel project, go to **Settings → Domains**.
