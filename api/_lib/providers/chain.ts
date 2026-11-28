@@ -12,9 +12,9 @@ import { AIProvider, ChatTurn, GroundingSource, ProviderCallError } from './type
 const PROVIDERS: readonly AIProvider[] = [
   geminiProvider,
   groqProvider,
+  openrouterProvider,
   openaiProvider,
   anthropicProvider,
-  openrouterProvider,
   mistralProvider,
   deepseekProvider,
 ];
@@ -23,12 +23,13 @@ const DEFAULT_PROVIDER_TIMEOUT_MS = 26000;
 const RETRY_BACKOFF_MS = 350;
 
 export function getConfiguredProvidersStatus(): {
+  configured: string[];
   providers: {
     gemini: boolean;
     groq: boolean;
+    openrouter: boolean;
     openai: boolean;
     anthropic: boolean;
-    openrouter: boolean;
     mistral: boolean;
     deepseek: boolean;
   };
@@ -37,15 +38,17 @@ export function getConfiguredProvidersStatus(): {
   const status = {
     gemini: geminiProvider.isConfigured(),
     groq: groqProvider.isConfigured(),
+    openrouter: openrouterProvider.isConfigured(),
     openai: openaiProvider.isConfigured(),
     anthropic: anthropicProvider.isConfigured(),
-    openrouter: openrouterProvider.isConfigured(),
     mistral: mistralProvider.isConfigured(),
     deepseek: deepseekProvider.isConfigured(),
   };
+  const configured = PROVIDERS.filter((p) => p.isConfigured()).map((p) => p.label);
   return {
+    configured,
     providers: status,
-    anyConfigured: Object.values(status).some(Boolean),
+    anyConfigured: configured.length > 0,
   };
 }
 

@@ -8,6 +8,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { createServer as createViteServer } from 'vite';
 import {
+  collectAskJsonReply,
   formatSseChunk,
   handleAskStatus,
   prepareAskRequest,
@@ -368,10 +369,8 @@ async function startServer() {
   });
 
   app.post('/api/ask', async (req: Request, res: Response) => {
-    const prepared = prepareAskRequest(
-      (req.body ?? {}) as Record<string, unknown>,
-      req.ip || 'unknown'
-    );
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const prepared = prepareAskRequest(body, req.ip || 'unknown');
 
     if (prepared.kind === 'http-error') {
       if (prepared.headers) {
@@ -383,6 +382,35 @@ async function startServer() {
       return;
     }
 
+    const accept = req.headers.accept || '';
+    const wantsJsonOnly =
+      body.stream === false ||
+      (accept.includes('application/json') && !accept.includes('text/event-stream'));
+
+    const controller = new AbortController();
+    res.on('close', () => {
+      if (!res.writableFinished) {
+        controller.abort();
+      }
+    });
+
+    if (wantsJsonOnly) {
+      try {
+        const jsonResult = await collectAskJsonReply(prepared.run, controller.signal);
+        if (!res.headersSent) {
+          res.status(jsonResult.status).json(jsonResult.body);
+        }
+      } catch {
+        if (!res.headersSent) {
+          res.status(503).json({
+            error: "I'm busy right now. Please try again in a minute, or email Vignesh.",
+            canRetry: true,
+          });
+        }
+      }
+      return;
+    }
+
     res.status(200);
     res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
     res.setHeader('Cache-Control', 'no-cache, no-transform');
@@ -391,13 +419,6 @@ async function startServer() {
     if (typeof res.flushHeaders === 'function') {
       res.flushHeaders();
     }
-
-    const controller = new AbortController();
-    res.on('close', () => {
-      if (!res.writableFinished) {
-        controller.abort();
-      }
-    });
 
     const keepalive = setInterval(() => {
       if (!res.writableEnded && !controller.signal.aborted) {

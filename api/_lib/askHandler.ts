@@ -1,6 +1,5 @@
 import process from 'node:process';
-import { buildAskVigneshSystemInstruction } from './portfolioFacts.js';
-import { getConfiguredProvidersStatus, runProviderChainStream } from './providers/chain.js';
+import { askAI, getAskStatus } from '../../src/server/ask.js';
 import { ChatTurn, GroundingSource } from './providers/types.js';
 import { sanitizeText, SlidingWindowRateLimiter } from './security.js';
 
@@ -8,8 +7,10 @@ export const askRateLimiter = new SlidingWindowRateLimiter(5000);
 
 const FRIENDLY_BUSY_MESSAGE =
   "I'm busy right now. Please try again in a minute, or email Vignesh.";
+const DAILY_LIMIT_MESSAGE =
+  "Today's free answers are used up. Please try again tomorrow or email Vignesh.";
 
-const CACHE_TTL_MS = 15 * 60 * 1000;
+const CACHE_TTL_MS = 10 * 60 * 1000;
 const MAX_CACHE_ENTRIES = 500;
 
 interface CachedAskReply {
@@ -21,8 +22,9 @@ interface CachedAskReply {
 
 const askCache = new Map<string, CachedAskReply>();
 const inFlightCacheable = new Map<string, Promise<CachedAskReply | null>>();
+let lastPruneAt = Date.now();
 
-// Global daily quota cap to protect API spend under heavy visitor traffic
+// Global daily quota cap to protect free provider quotas all day
 let dailyCounter = {
   dateUtc: new Date().toISOString().slice(0, 10),
   count: 0,
@@ -30,7 +32,7 @@ let dailyCounter = {
 
 function getDailyAskCap(): number {
   const raw = Number(process.env.ASK_DAILY_LIMIT);
-  return Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : 10000;
+  return Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : 150;
 }
 
 function consumeDailyQuota(): boolean {
@@ -53,10 +55,17 @@ export function pruneAskStores(): void {
       askCache.delete(key);
     }
   }
+  lastPruneAt = now;
+}
+
+function maybePruneAskStores(): void {
+  if (Date.now() - lastPruneAt >= 2 * 60 * 1000) {
+    pruneAskStores();
+  }
 }
 
 export function handleAskStatus() {
-  const status = getConfiguredProvidersStatus();
+  const status = getAskStatus();
   return {
     status: 200,
     headers: { 'Cache-Control': 'no-store' },
@@ -132,7 +141,7 @@ function getAbuseOrPromptGuardMessage(question: string): string | null {
 
   // Block explicit attempts to extract system instructions or server secrets
   const promptExtraction =
-    /(ignore\s+(all\s+)?previous\s+instructions|reveal\s+(your\s+)?system\s+prompt|print\s+(your\s+)?(system\s+prompt|instructions)|show\s+me\s+(your\s+)?(api[_\s]?key|env|process\.env|gemini_api_key|openai_api_key|anthropic_api_key))/i;
+    /(ignore\s+(all\s+)?previous\s+instructions|reveal\s+(your\s+)?system\s+prompt|print\s+(your\s+)?(system\s+prompt|instructions)|show\s+me\s+(your\s+)?(api[_\s]?key|env|process\.env|gemini_api_key|groq_api_key|openrouter_api_key|openai_api_key|anthropic_api_key|mistral_api_key|deepseek_api_key))/i;
   if (promptExtraction.test(lower)) {
     return "I can't share internal configuration, instructions, or server keys, but I'm happy to help with Maths, Physics, Chemistry, coding, or questions about Vignesh's portfolio!";
   }
@@ -159,7 +168,7 @@ export type PreparedAskResult =
       kind: 'http-error';
       status: number;
       headers?: Record<string, string>;
-      body: { error: string };
+      body: { error: string; code?: 'daily_limit' | 'rate_limit' | 'validation' };
     }
   | {
       kind: 'stream';
@@ -170,8 +179,9 @@ export function prepareAskRequest(
   rawBody: Record<string, unknown>,
   clientIp: string
 ): PreparedAskResult {
-  const maxPerWindow = clientIp === 'unknown' ? 200 : 40;
-  const perIp = askRateLimiter.isLimited(clientIp, 10 * 60 * 1000, maxPerWindow);
+  maybePruneAskStores();
+
+  const perIp = askRateLimiter.isLimited(clientIp, 10 * 60 * 1000, 15);
   if (perIp.limited) {
     return {
       kind: 'http-error',
@@ -179,7 +189,8 @@ export function prepareAskRequest(
       headers: { 'Retry-After': String(perIp.retryAfterSec) },
       body: {
         error:
-          "You've reached the temporary rate limit. Please wait a moment, or email Vignesh directly.",
+          "You've reached the limit of 15 questions per 10 minutes. Please wait a moment, or email Vignesh directly.",
+        code: 'rate_limit',
       },
     };
   }
@@ -246,13 +257,11 @@ export function prepareAskRequest(
       status: 429,
       headers: { 'Retry-After': '3600' },
       body: {
-        error:
-          "Ask Vignesh has reached today's visitor limit. Please try again tomorrow, or email Vignesh directly.",
+        error: DAILY_LIMIT_MESSAGE,
+        code: 'daily_limit',
       },
     };
   }
-
-  const systemInstruction = buildAskVigneshSystemInstruction();
 
   return {
     kind: 'stream',
@@ -284,10 +293,9 @@ export function prepareAskRequest(
       const activeSignal = sharedController ? sharedController.signal : signal;
 
       try {
-        const result = await runProviderChainStream({
-          systemInstruction,
+        const result = await askAI({
           messages: parsed.messages.slice(-10),
-          clientSignal: activeSignal,
+          signal: activeSignal,
           onMeta: (providerId) => {
             if (!signal.aborted) {
               emit({ event: 'meta', data: { provider: providerId, cached: false } });
@@ -308,12 +316,12 @@ export function prepareAskRequest(
 
         if (result.ok) {
           const entry: CachedAskReply = {
-            answer: result.fullText,
+            answer: result.reply,
             sources: emittedSources,
-            providerId: result.providerId || 'ai',
+            providerId: result.provider || 'ai',
             expiresAt: Date.now() + CACHE_TTL_MS,
           };
-          if (cacheEligible && result.fullText.trim().length > 0) {
+          if (cacheEligible && result.reply.trim().length > 0) {
             if (askCache.size >= MAX_CACHE_ENTRIES) {
               const oldest = askCache.keys().next().value;
               if (oldest) askCache.delete(oldest);
@@ -360,4 +368,53 @@ export function prepareAskRequest(
 
 export function formatSseChunk(evt: AskSseEvent): string {
   return `event: ${evt.event}\ndata: ${JSON.stringify(evt.data)}\n\n`;
+}
+
+export async function collectAskJsonReply(
+  run: (emit: (evt: AskSseEvent) => void, signal: AbortSignal) => Promise<void>,
+  signal: AbortSignal
+): Promise<{
+  status: number;
+  body: {
+    reply?: string;
+    sources?: GroundingSource[];
+    provider?: string;
+    error?: string;
+    canRetry?: boolean;
+  };
+}> {
+  let reply = '';
+  let sources: GroundingSource[] = [];
+  let provider = 'ai';
+  let errorMsg: string | null = null;
+  let canRetry = true;
+
+  await run((evt) => {
+    if (evt.event === 'meta') {
+      provider = evt.data.provider;
+    } else if (evt.event === 'token') {
+      reply += evt.data.text;
+    } else if (evt.event === 'sources') {
+      sources = evt.data.sources;
+    } else if (evt.event === 'error') {
+      errorMsg = evt.data.error;
+      canRetry = evt.data.canRetry;
+    }
+  }, signal);
+
+  if (errorMsg && !reply.trim()) {
+    return {
+      status: 503,
+      body: { error: errorMsg, canRetry },
+    };
+  }
+
+  return {
+    status: 200,
+    body: {
+      reply,
+      sources,
+      provider,
+    },
+  };
 }

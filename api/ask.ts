@@ -1,4 +1,9 @@
-import { formatSseChunk, handleAskStatus, prepareAskRequest } from './_lib/askHandler.js';
+import {
+  collectAskJsonReply,
+  formatSseChunk,
+  handleAskStatus,
+  prepareAskRequest,
+} from './_lib/askHandler.js';
 
 export function GET(): Response {
   const result = handleAskStatus();
@@ -27,6 +32,18 @@ export async function POST(request: Request): Promise<Response> {
       status: prepared.status,
       headers: prepared.headers,
     });
+  }
+
+  const accept = request.headers.get('accept') || '';
+  const wantsJsonOnly =
+    body.stream === false ||
+    (accept.includes('application/json') && !accept.includes('text/event-stream'));
+
+  if (wantsJsonOnly) {
+    const controller = new AbortController();
+    request.signal.addEventListener('abort', () => controller.abort(), { once: true });
+    const jsonResult = await collectAskJsonReply(prepared.run, controller.signal);
+    return Response.json(jsonResult.body, { status: jsonResult.status });
   }
 
   const encoder = new TextEncoder();

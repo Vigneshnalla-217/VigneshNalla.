@@ -224,18 +224,71 @@ export function AskVigneshWidget({
     try {
       const response = await fetch('/api/ask', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'text/event-stream, application/json',
+        },
         body: JSON.stringify({
-          question: trimmed,
-          history: historyTurns,
+          messages: [...historyTurns, { role: 'user' as const, content: trimmed }],
         }),
         signal: controller.signal,
       });
 
       const contentType = response.headers.get('content-type') || '';
 
+      if (response.ok && contentType.includes('application/json')) {
+        const jsonPayload = (await response.json().catch(() => null)) as {
+          reply?: string;
+          sources?: SourceLink[];
+          error?: string;
+        } | null;
+
+        setIsTypingWaiting(false);
+        if (jsonPayload && typeof jsonPayload.reply === 'string' && jsonPayload.reply.trim()) {
+          const safeSources = Array.isArray(jsonPayload.sources)
+            ? jsonPayload.sources.filter((s) => {
+                if (!s || typeof s.url !== 'string' || typeof s.title !== 'string') return false;
+                try {
+                  const u = new URL(s.url);
+                  return u.protocol === 'https:' || u.protocol === 'http:';
+                } catch {
+                  return false;
+                }
+              })
+            : undefined;
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === assistantMsgId
+                ? { ...m, text: jsonPayload.reply!, sources: safeSources }
+                : m
+            )
+          );
+          return;
+        }
+
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === assistantMsgId
+              ? {
+                  ...m,
+                  error:
+                    jsonPayload?.error ||
+                    "I'm busy right now. Please try again in a minute, or email Vignesh.",
+                  canRetry: true,
+                  retryPrompt: trimmed,
+                }
+              : m
+          )
+        );
+        return;
+      }
+
       if (!response.ok || !contentType.includes('text/event-stream') || !response.body) {
-        const errPayload = (await response.json().catch(() => null)) as { error?: string } | null;
+        const errPayload = (await response.json().catch(() => null)) as {
+          error?: string;
+          code?: string;
+        } | null;
+        const isDailyLimit = errPayload?.code === 'daily_limit';
         const msg =
           errPayload?.error ||
           "I'm busy right now. Please try again in a minute, or email Vignesh.";
@@ -243,7 +296,7 @@ export function AskVigneshWidget({
         setMessages((prev) =>
           prev.map((m) =>
             m.id === assistantMsgId
-              ? { ...m, error: msg, canRetry: true, retryPrompt: trimmed }
+              ? { ...m, error: msg, canRetry: !isDailyLimit, retryPrompt: trimmed }
               : m
           )
         );
@@ -668,6 +721,9 @@ export function AskVigneshWidget({
                 </button>
                 <span className="font-mono tabular-nums">{question.length}/1000</span>
               </div>
+              <p className="mt-1.5 text-[10px] leading-snug text-[var(--vn-muted)]/85">
+                Don&apos;t share personal information. Answers are AI-generated and may contain mistakes.
+              </p>
             </form>
           </div>
         </div>
