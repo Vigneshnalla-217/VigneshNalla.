@@ -367,8 +367,8 @@ export function SkillsSection() {
                     <div>
                       <div className="flex items-start justify-between gap-3">
                         <div className="flex items-center gap-3">
-                          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-[#100C16] p-1">
-                            <AIToolLogo id={tool.id} name={tool.name} className="h-8 w-8" />
+                          <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-white/15 bg-white/5 shadow-sm">
+                            <AIToolLogo id={tool.id} name={tool.name} className="h-full w-full" />
                           </div>
                           <div>
                             <h4 className="font-display text-base font-bold text-[var(--vn-ink)] group-hover:text-[#FF557F] transition-colors">
@@ -538,8 +538,8 @@ export function SkillsSection() {
           >
             <div className="flex items-start justify-between gap-4">
               <div className="flex items-center gap-3">
-                <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-white/10 bg-[#100C16] p-1.5">
-                  <AIToolLogo id={selectedTool.id} name={selectedTool.name} className="h-9 w-9" />
+                <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-white/15 bg-white/5 shadow-sm">
+                  <AIToolLogo id={selectedTool.id} name={selectedTool.name} className="h-full w-full" />
                 </div>
                 <div>
                   <p className="font-mono text-xs font-medium text-[var(--vn-accent-crimson)]">

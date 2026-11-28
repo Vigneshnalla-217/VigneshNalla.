@@ -6,13 +6,17 @@ import {
   Mail,
   RotateCcw,
   Send,
+  SlidersHorizontal,
   Square,
   Trash2,
+  Volume2,
+  VolumeX,
   WifiOff,
   X,
 } from 'lucide-react';
 import { portfolioConfig } from '../data/portfolioConfig';
 import { useDeviceCapabilities } from '../hooks/useDeviceCapabilities';
+import { SPEECH_RATES, useSpeechSynthesis } from '../hooks/useSpeechSynthesis';
 import { safeStorageGet, safeStorageSet } from '../utils/safeBrowser';
 import { MarkdownMathRenderer } from './MarkdownMathRenderer';
 
@@ -83,15 +87,35 @@ export function AskVigneshWidget({
   const [messages, setMessages] = useState<ChatMessage[]>(() => loadSavedHistory());
   const [question, setQuestion] = useState('');
   const [isStreaming, setIsStreaming] = useState(false);
+  const [streamingMessageId, setStreamingMessageId] = useState<string | null>(null);
   const [isTypingWaiting, setIsTypingWaiting] = useState(false);
+  const [speechSettingsOpen, setSpeechSettingsOpen] = useState(false);
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator !== 'undefined' ? navigator.onLine : true
   );
   const [anyProviderConfigured, setAnyProviderConfigured] = useState<boolean | null>(null);
 
+  const {
+    isSupported: speechSupported,
+    voices: speechVoices,
+    autoRead,
+    rate: speechRate,
+    voiceURI: selectedVoiceURI,
+    speakingMessageId,
+    speechError,
+    speak: speakMessage,
+    stop: stopSpeech,
+    toggleMessageSpeech,
+    toggleAutoRead,
+    setRate: setSpeechRate,
+    setVoiceURI: setSelectedVoiceURI,
+    clearSpeechError,
+  } = useSpeechSynthesis();
+
   const inputRef = useRef<HTMLInputElement>(null);
   const scrollEndRef = useRef<HTMLDivElement>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
+  const pendingAutoReadIdRef = useRef<string | null>(null);
 
   // Sync browser online/offline state
   useEffect(() => {
@@ -161,14 +185,46 @@ export function AskVigneshWidget({
     };
   }, []);
 
+  // Stop speech cleanly when widget closes
+  useEffect(() => {
+    if (!open) {
+      stopSpeech();
+      clearSpeechError();
+    }
+  }, [clearSpeechError, open, stopSpeech]);
+
+  // Trigger Auto-Read once a freshly streamed response completes cleanly
+  useEffect(() => {
+    if (isStreaming || !open) return;
+    const pendingId = pendingAutoReadIdRef.current;
+    if (!pendingId) return;
+    pendingAutoReadIdRef.current = null;
+
+    if (!autoRead || !speechSupported) return;
+    const target = messages.find((m) => m.id === pendingId);
+    if (
+      target &&
+      target.role === 'assistant' &&
+      !target.error &&
+      target.text.trim().length > 0 &&
+      target.text !== '_(Response stopped)_'
+    ) {
+      speakMessage(target.id, target.text);
+    }
+  }, [autoRead, isStreaming, messages, open, speakMessage, speechSupported]);
+
   const handleStop = useCallback(() => {
+    pendingAutoReadIdRef.current = null;
     abortControllerRef.current?.abort();
     abortControllerRef.current = null;
     setIsStreaming(false);
+    setStreamingMessageId(null);
     setIsTypingWaiting(false);
   }, []);
 
   const handleClearChat = () => {
+    stopSpeech();
+    clearSpeechError();
     handleStop();
     setMessages([WELCOME_MESSAGE]);
     safeStorageSet('local', HISTORY_STORAGE_KEY, '');
@@ -215,6 +271,10 @@ export function AskVigneshWidget({
     });
 
     if (!isRetry) setQuestion('');
+    stopSpeech();
+    clearSpeechError();
+    pendingAutoReadIdRef.current = assistantMsgId;
+    setStreamingMessageId(assistantMsgId);
     setIsStreaming(true);
     setIsTypingWaiting(true);
 
@@ -436,6 +496,7 @@ export function AskVigneshWidget({
     } finally {
       abortControllerRef.current = null;
       setIsStreaming(false);
+      setStreamingMessageId(null);
       setIsTypingWaiting(false);
     }
   };
@@ -489,6 +550,45 @@ export function AskVigneshWidget({
               </div>
 
               <div className="flex items-center gap-1.5 shrink-0">
+                {speechSupported && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={toggleAutoRead}
+                      aria-pressed={autoRead}
+                      aria-label={
+                        autoRead ? 'Turn off auto-read answers' : 'Turn on auto-read answers'
+                      }
+                      title={autoRead ? 'Auto-read answers: On' : 'Auto-read answers: Off'}
+                      className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border transition-colors focus-visible:outline-2 focus-visible:outline-[#FF557F] ${
+                        autoRead
+                          ? 'border-[#FF557F]/60 bg-[#FF557F]/15 text-[#FF557F]'
+                          : 'border-[var(--vn-border)] text-[var(--vn-muted)] hover:border-[#FF557F]/50 hover:text-[var(--vn-ink)]'
+                      }`}
+                    >
+                      {autoRead ? (
+                        <Volume2 className="h-3.5 w-3.5" />
+                      ) : (
+                        <VolumeX className="h-3.5 w-3.5" />
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSpeechSettingsOpen((prev) => !prev)}
+                      aria-expanded={speechSettingsOpen}
+                      aria-controls="ask-vignesh-speech-settings"
+                      aria-label="Voice and reading speed settings"
+                      title="Voice and reading speed"
+                      className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border transition-colors focus-visible:outline-2 focus-visible:outline-[#9272FF] ${
+                        speechSettingsOpen
+                          ? 'border-[#9272FF]/60 bg-[#9272FF]/15 text-[#9272FF]'
+                          : 'border-[var(--vn-border)] text-[var(--vn-muted)] hover:border-[#9272FF]/50 hover:text-[var(--vn-ink)]'
+                      }`}
+                    >
+                      <SlidersHorizontal className="h-3.5 w-3.5" />
+                    </button>
+                  </>
+                )}
                 <button
                   type="button"
                   onClick={handleClearChat}
@@ -508,6 +608,105 @@ export function AskVigneshWidget({
                 </button>
               </div>
             </div>
+
+            {/* Collapsible Voice & Speed Settings Bar */}
+            {speechSupported && speechSettingsOpen && (
+              <div
+                id="ask-vignesh-speech-settings"
+                className="space-y-2 border-b border-[var(--vn-border)] bg-[var(--vn-canvas)]/90 px-4 py-2.5 text-[11px]"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-medium text-[var(--vn-ink)]">Auto-read replies</span>
+                  <button
+                    type="button"
+                    onClick={toggleAutoRead}
+                    aria-pressed={autoRead}
+                    className={`inline-flex min-h-[28px] items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 py-1 text-[11px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-[#FF557F] ${
+                      autoRead
+                        ? 'border-[#FF557F]/60 bg-[#FF557F]/15 text-[#FF557F]'
+                        : 'border-[var(--vn-border)] bg-[var(--vn-surface)] text-[var(--vn-muted)] hover:text-[var(--vn-ink)]'
+                    }`}
+                  >
+                    {autoRead ? (
+                      <>
+                        <Volume2 className="h-3 w-3" />
+                        <span>On</span>
+                      </>
+                    ) : (
+                      <>
+                        <VolumeX className="h-3 w-3" />
+                        <span>Off</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                <div className="flex items-center justify-between gap-2">
+                  <label
+                    htmlFor="ask-vignesh-voice-select"
+                    className="shrink-0 font-medium text-[var(--vn-ink)]"
+                  >
+                    Voice
+                  </label>
+                  <select
+                    id="ask-vignesh-voice-select"
+                    value={selectedVoiceURI}
+                    onChange={(e) => setSelectedVoiceURI(e.target.value)}
+                    className="w-full max-w-[230px] truncate rounded-lg border border-[var(--vn-border)] bg-[var(--vn-surface)] px-2.5 py-1 text-[11px] text-[var(--vn-ink)] focus:border-[#9272FF] focus:outline-none"
+                  >
+                    <option value="">Automatic (Default)</option>
+                    {speechVoices.map((voice) => (
+                      <option key={voice.voiceURI} value={voice.voiceURI}>
+                        {voice.name} ({voice.lang})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-medium text-[var(--vn-ink)]">Speed</span>
+                  <div
+                    role="group"
+                    aria-label="Reading speed"
+                    className="flex items-center gap-1 rounded-lg border border-[var(--vn-border)] bg-[var(--vn-surface)] p-0.5"
+                  >
+                    {SPEECH_RATES.map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => setSpeechRate(preset)}
+                        aria-pressed={speechRate === preset}
+                        className={`min-h-[26px] whitespace-nowrap rounded-md px-2 py-0.5 font-mono text-[10px] tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-[#9272FF] ${
+                          speechRate === preset
+                            ? 'bg-[#9272FF] font-semibold text-white'
+                            : 'text-[var(--vn-muted)] hover:text-[var(--vn-ink)]'
+                        }`}
+                      >
+                        {preset}x
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Speech Playback Error Notice */}
+            {speechError && (
+              <div
+                role="status"
+                className="flex items-center justify-between gap-2 border-b border-amber-500/30 bg-amber-500/10 px-4 py-1.5 text-[11px] text-amber-800 dark:text-amber-200"
+              >
+                <span>{speechError}</span>
+                <button
+                  type="button"
+                  onClick={clearSpeechError}
+                  aria-label="Dismiss speech notice"
+                  className="shrink-0 rounded p-0.5 hover:opacity-80"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </div>
+            )}
 
             {/* Offline Notice */}
             {!isOnline && (
@@ -627,6 +826,41 @@ export function AskVigneshWidget({
                             </div>
                           </div>
                         )}
+                        {speechSupported &&
+                          !msg.error &&
+                          msg.id !== streamingMessageId &&
+                          msg.text.trim().length > 0 &&
+                          msg.text !== '_(Response stopped)_' && (
+                            <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-[var(--vn-border)]/70 pt-2">
+                              <button
+                                type="button"
+                                onClick={() => toggleMessageSpeech(msg.id, msg.text)}
+                                aria-pressed={speakingMessageId === msg.id}
+                                aria-label={
+                                  speakingMessageId === msg.id
+                                    ? 'Stop reading answer aloud'
+                                    : 'Listen to answer aloud'
+                                }
+                                className={`inline-flex min-h-[30px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 py-1 text-[11px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-[#FF557F] ${
+                                  speakingMessageId === msg.id
+                                    ? 'border-[#FF557F]/60 bg-[#FF557F]/15 text-[#FF557F] hover:bg-[#FF557F] hover:text-[#09070D]'
+                                    : 'border-[var(--vn-border)] bg-[var(--vn-surface)] text-[var(--vn-muted)] hover:border-[#9272FF]/55 hover:text-[var(--vn-ink)]'
+                                }`}
+                              >
+                                {speakingMessageId === msg.id ? (
+                                  <>
+                                    <Square className="h-3 w-3 fill-current" />
+                                    <span>Stop</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Volume2 className="h-3 w-3 text-[#9272FF]" />
+                                    <span>Listen</span>
+                                  </>
+                                )}
+                              </button>
+                            </div>
+                          )}
                       </>
                     )}
                   </div>
