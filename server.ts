@@ -303,7 +303,7 @@ async function startServer() {
               ],
               styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
               fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'],
-              imgSrc: ["'self'", 'data:', 'blob:'],
+              imgSrc: ["'self'", 'data:', 'blob:', 'https:'],
               connectSrc: [
                 "'self'",
                 'https://cdn.jsdelivr.net',
@@ -321,15 +321,15 @@ async function startServer() {
     })
   );
 
-  // Request timeout guard (allow longer streaming window on /api/ask)
+  // Request timeout guard (allow generous adaptive streaming window on /api/ask)
   app.use((req: Request, res: Response, next: NextFunction) => {
-    const ms = req.path === '/api/ask' ? 65000 : 15000;
+    const ms = req.path === '/api/ask' ? 110000 : 15000;
     req.setTimeout(ms);
     res.setTimeout(ms);
     next();
   });
 
-  app.use(express.json({ limit: '32kb' }));
+  app.use(express.json({ limit: '1mb' }));
 
   // Global per-IP API rate limit (generous ceiling for shared NAT/campus networks)
   app.use('/api', (req: Request, res: Response, next: NextFunction) => {

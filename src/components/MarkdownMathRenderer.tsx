@@ -73,11 +73,11 @@ function MathSpan({
 
   if (!renderedHtml) {
     return displayMode ? (
-      <pre className="my-2 overflow-x-auto rounded-lg bg-[#09070D]/60 px-3 py-2 font-mono text-xs text-[#F5F1F7]">
+      <pre className="my-2.5 overflow-x-auto rounded-lg bg-[#09070D]/60 px-3.5 py-2.5 font-mono text-[13px] sm:text-sm text-[#F5F1F7]">
         {tex.trim()}
       </pre>
     ) : (
-      <code className="rounded bg-white/10 px-1 py-0.5 font-mono text-[11px]">{tex.trim()}</code>
+      <code className="rounded bg-white/10 px-1.5 py-0.5 font-mono text-[13.5px]">{tex.trim()}</code>
     );
   }
 
@@ -114,31 +114,31 @@ function CodeBlock({ language, code }: { language: string; code: string }) {
   };
 
   return (
-    <div className="my-2.5 overflow-hidden rounded-xl border border-white/12 bg-[#09070D]">
-      <div className="flex items-center justify-between border-b border-white/10 px-3 py-1.5">
-        <span className="font-mono text-[10px] uppercase tracking-wider text-[#A69EAC]">
+    <div className="my-3 overflow-hidden rounded-xl border border-white/12 bg-[#09070D]">
+      <div className="flex items-center justify-between border-b border-white/10 px-3.5 py-2">
+        <span className="font-mono text-[11px] uppercase tracking-wider text-[#A69EAC]">
           {language || 'code'}
         </span>
         <button
           type="button"
           onClick={handleCopy}
           aria-label="Copy code block"
-          className="inline-flex items-center gap-1 rounded-md border border-white/12 bg-[#100C16] px-2 py-0.5 text-[10px] font-medium text-[#F5F1F7] transition-colors hover:border-[#FF557F]/60"
+          className="inline-flex items-center gap-1 rounded-md border border-white/12 bg-[#100C16] px-2.5 py-1 text-xs font-medium text-[#F5F1F7] transition-colors hover:border-[#FF557F]/60"
         >
           {copied ? (
             <>
-              <Check className="h-3 w-3 text-emerald-400" />
+              <Check className="h-3.5 w-3.5 text-emerald-400" />
               <span>Copied</span>
             </>
           ) : (
             <>
-              <Copy className="h-3 w-3 text-[#9272FF]" />
+              <Copy className="h-3.5 w-3.5 text-[#9272FF]" />
               <span>Copy</span>
             </>
           )}
         </button>
       </div>
-      <pre className="overflow-x-auto p-3 font-mono text-[11px] leading-relaxed text-[#F5F1F7]">
+      <pre className="overflow-x-auto p-3.5 font-mono text-[13px] sm:text-sm leading-relaxed text-[#F5F1F7]">
         <code>{code}</code>
       </pre>
     </div>
@@ -171,7 +171,7 @@ function renderInlineNodes(
       nodes.push(
         <code
           key={key}
-          className="rounded bg-white/10 px-1.5 py-0.5 font-mono text-[11px] text-[#FF85A3]"
+          className="rounded bg-white/10 px-1.5 py-0.5 font-mono text-[13.5px] sm:text-sm text-[#FF85A3]"
         >
           {token.slice(1, -1)}
         </code>
@@ -278,7 +278,7 @@ export function MarkdownMathRenderer({ content }: { content: string }) {
   }, [content]);
 
   return (
-    <div className="space-y-2 text-xs leading-relaxed">
+    <div className="space-y-2.5 text-[15px] sm:text-base leading-[1.65]">
       {segments.map((seg, sIdx) => {
         if (seg.kind === 'code') {
           return <CodeBlock key={`code-${sIdx}`} language={seg.lang} code={seg.code} />;
@@ -331,8 +331,12 @@ export function MarkdownMathRenderer({ content }: { content: string }) {
             blocks.push(
               <p
                 key={`h-${keyBase}`}
-                className={`font-display font-bold text-[var(--vn-ink)] ${
-                  level === 1 ? 'text-sm' : 'text-xs'
+                className={`pt-1 font-display font-bold text-[var(--vn-ink)] ${
+                  level === 1
+                    ? 'text-lg sm:text-xl'
+                    : level === 2
+                      ? 'text-base sm:text-lg'
+                      : 'text-[15px] sm:text-base'
                 }`}
               >
                 {renderInlineNodes(headingMatch[2], katex, `h-${keyBase}`)}

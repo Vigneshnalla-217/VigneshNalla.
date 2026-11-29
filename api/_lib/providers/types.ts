@@ -8,6 +8,13 @@ export interface GroundingSource {
   url: string;
 }
 
+export interface ChatImage {
+  url: string;
+  title: string;
+  sourceName: string;
+  sourceUrl: string;
+}
+
 export interface ProviderStreamParams {
   systemInstruction: string;
   messages: ChatTurn[];

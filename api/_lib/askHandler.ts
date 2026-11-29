@@ -1,6 +1,6 @@
 import process from 'node:process';
 import { askAI, getAskStatus } from '../../src/server/ask.js';
-import { ChatTurn, GroundingSource } from './providers/types.js';
+import { ChatImage, ChatTurn, GroundingSource } from './providers/types.js';
 import { sanitizeText, SlidingWindowRateLimiter } from './security.js';
 
 export const askRateLimiter = new SlidingWindowRateLimiter(5000);
@@ -12,10 +12,13 @@ const DAILY_LIMIT_MESSAGE =
 
 const CACHE_TTL_MS = 10 * 60 * 1000;
 const MAX_CACHE_ENTRIES = 500;
+const UNLIMITED_PROMPT_SANITIZE_CAP = 200000;
+const HISTORY_TURN_SANITIZE_CAP = 16000;
 
 interface CachedAskReply {
   answer: string;
   sources: GroundingSource[];
+  images: ChatImage[];
   providerId: string;
   expiresAt: number;
 }
@@ -84,26 +87,21 @@ function parseValidatedMessages(rawBody: Record<string, unknown>): {
   let turns: ChatTurn[] = [];
 
   if (Array.isArray(rawBody?.history)) {
-    if (rawBody.history.length > 20) {
-      return { ok: false, error: 'Conversation history is limited to 20 messages.' };
+    if (rawBody.history.length > 24) {
+      return { ok: false, error: 'Conversation history is limited to 24 messages.' };
     }
     for (const item of rawBody.history) {
       if (!item || typeof item !== 'object') continue;
       const role = (item as { role?: unknown }).role;
-      const content = sanitizeText((item as { content?: unknown }).content, 1000);
+      const content = sanitizeText((item as { content?: unknown }).content, HISTORY_TURN_SANITIZE_CAP);
       if ((role === 'user' || role === 'assistant') && content.length > 0) {
         turns.push({ role, content });
       }
     }
   }
 
-  const directQuestion = sanitizeText(rawBody?.question, 1200);
-  if (directQuestion.length > 1000) {
-    return { ok: false, error: 'Question must be 1,000 characters or fewer.' };
-  }
-
+  const directQuestion = sanitizeText(rawBody?.question, UNLIMITED_PROMPT_SANITIZE_CAP);
   if (directQuestion.length > 0) {
-    // Keep up to last 10 context turns + new question (max 20 total)
     const context = turns.slice(-18);
     const messages = [...context, { role: 'user' as const, content: directQuestion }];
     return { ok: true, messages, latestQuestion: directQuestion };
@@ -111,18 +109,18 @@ function parseValidatedMessages(rawBody: Record<string, unknown>): {
 
   // Also accept { messages: [...] } format
   if (Array.isArray(rawBody?.messages) && rawBody.messages.length > 0) {
-    if (rawBody.messages.length > 20) {
-      return { ok: false, error: 'Conversation history is limited to 20 messages.' };
-    }
     turns = [];
-    for (const item of rawBody.messages) {
+    const recentRaw = rawBody.messages.slice(-24);
+    for (let idx = 0; idx < recentRaw.length; idx += 1) {
+      const item = recentRaw[idx];
       if (!item || typeof item !== 'object') continue;
       const role = (item as { role?: unknown }).role;
       const rawContent = (item as { content?: unknown }).content;
-      const cleaned = sanitizeText(rawContent, 1200);
-      if (cleaned.length > 1000) {
-        return { ok: false, error: 'Each message must be 1,000 characters or fewer.' };
-      }
+      const isLatest = idx === recentRaw.length - 1;
+      const cleaned = sanitizeText(
+        rawContent,
+        isLatest ? UNLIMITED_PROMPT_SANITIZE_CAP : HISTORY_TURN_SANITIZE_CAP
+      );
       if ((role === 'user' || role === 'assistant') && cleaned.length > 0) {
         turns.push({ role, content: cleaned });
       }
@@ -133,7 +131,7 @@ function parseValidatedMessages(rawBody: Record<string, unknown>): {
     }
   }
 
-  return { ok: false, error: 'Please enter a question between 1 and 1,000 characters.' };
+  return { ok: false, error: 'Please enter a question to ask.' };
 }
 
 function getAbuseOrPromptGuardMessage(question: string): string | null {
@@ -160,6 +158,7 @@ export type AskSseEvent =
   | { event: 'meta'; data: { provider: string; cached: boolean } }
   | { event: 'token'; data: { text: string } }
   | { event: 'sources'; data: { sources: GroundingSource[] } }
+  | { event: 'images'; data: { images: ChatImage[] } }
   | { event: 'done'; data: { ok: true } }
   | { event: 'error'; data: { error: string; canRetry: boolean; partial?: boolean } };
 
@@ -238,6 +237,9 @@ export function prepareAskRequest(
     if (cached.sources.length > 0) {
       emit({ event: 'sources', data: { sources: cached.sources } });
     }
+    if (cached.images.length > 0) {
+      emit({ event: 'images', data: { images: cached.images } });
+    }
     emit({ event: 'done', data: { ok: true } });
   };
 
@@ -279,6 +281,7 @@ export function prepareAskRequest(
       }
 
       let emittedSources: GroundingSource[] = [];
+      let emittedImages: ChatImage[] = [];
       let resolveInFlight: ((val: CachedAskReply | null) => void) | undefined;
       let sharedController: AbortController | undefined;
 
@@ -294,7 +297,7 @@ export function prepareAskRequest(
 
       try {
         const result = await askAI({
-          messages: parsed.messages.slice(-10),
+          messages: parsed.messages.slice(-12),
           signal: activeSignal,
           onMeta: (providerId) => {
             if (!signal.aborted) {
@@ -312,12 +315,19 @@ export function prepareAskRequest(
               emit({ event: 'sources', data: { sources } });
             }
           },
+          onImages: (images) => {
+            emittedImages = images;
+            if (!signal.aborted) {
+              emit({ event: 'images', data: { images } });
+            }
+          },
         });
 
         if (result.ok) {
           const entry: CachedAskReply = {
             answer: result.reply,
             sources: emittedSources,
+            images: emittedImages,
             providerId: result.provider || 'ai',
             expiresAt: Date.now() + CACHE_TTL_MS,
           };
@@ -378,6 +388,7 @@ export async function collectAskJsonReply(
   body: {
     reply?: string;
     sources?: GroundingSource[];
+    images?: ChatImage[];
     provider?: string;
     error?: string;
     canRetry?: boolean;
@@ -385,6 +396,7 @@ export async function collectAskJsonReply(
 }> {
   let reply = '';
   let sources: GroundingSource[] = [];
+  let images: ChatImage[] = [];
   let provider = 'ai';
   let errorMsg: string | null = null;
   let canRetry = true;
@@ -396,6 +408,8 @@ export async function collectAskJsonReply(
       reply += evt.data.text;
     } else if (evt.event === 'sources') {
       sources = evt.data.sources;
+    } else if (evt.event === 'images') {
+      images = evt.data.images;
     } else if (evt.event === 'error') {
       errorMsg = evt.data.error;
       canRetry = evt.data.canRetry;
@@ -414,6 +428,7 @@ export async function collectAskJsonReply(
     body: {
       reply,
       sources,
+      images,
       provider,
     },
   };

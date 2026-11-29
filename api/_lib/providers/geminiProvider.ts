@@ -24,8 +24,6 @@ let hydrogenCooldownUntil = 0;
 
 const SEARCH_COOLDOWN_MS = 10 * 60 * 1000;
 const HYDROGEN_COOLDOWN_MS = 3 * 60 * 1000;
-const HYDROGEN_ATTEMPT_TIMEOUT_MS = 6000;
-const LITE_ATTEMPT_TIMEOUT_MS = 18000;
 
 export function resetGeminiCooldownsForTests(): void {
   searchCooldownUntil = 0;
@@ -37,6 +35,47 @@ function shouldUseWebSearch(messages: ChatTurn[]): boolean {
   return /\b(today|yesterday|tonight|latest|current|currently|news|price|prices|weather|forecast|score|scores|live|recent|recently|update|updates|2025|2026|who won|won the|release date|stock|exchange rate)\b/i.test(
     latest
   );
+}
+
+function estimateQuestionBudget(
+  messages: ChatTurn[],
+  useSearch: boolean
+): {
+  hydrogenTimeoutMs: number;
+  liteTimeoutMs: number;
+  thinkingLevel: ThinkingLevel;
+} {
+  const latest = messages[messages.length - 1]?.content ?? '';
+  const totalChars = messages.reduce((sum, m) => sum + m.content.length, 0);
+  const isComplex =
+    latest.length > 260 ||
+    totalChars > 1200 ||
+    useSearch ||
+    /\b(explain|structure|anatomy|step by step|steps|proof|derive|derivation|solve|equation|compare|difference|essay|detailed|thorough|code|program|debug|algorithm|python|java|javascript|typescript|react|physics|chemistry|calculus|integral)\b/i.test(
+      latest
+    );
+
+  if (latest.length > 900 || totalChars > 3000) {
+    return {
+      hydrogenTimeoutMs: 65000,
+      liteTimeoutMs: 45000,
+      thinkingLevel: ThinkingLevel.MEDIUM,
+    };
+  }
+
+  if (isComplex) {
+    return {
+      hydrogenTimeoutMs: 45000,
+      liteTimeoutMs: 32000,
+      thinkingLevel: ThinkingLevel.MEDIUM,
+    };
+  }
+
+  return {
+    hydrogenTimeoutMs: 22000,
+    liteTimeoutMs: 20000,
+    thinkingLevel: ThinkingLevel.LOW,
+  };
 }
 
 function createAttemptSignal(
@@ -143,6 +182,7 @@ export const geminiProvider: AIProvider = {
     const now = Date.now();
     const wantSearch = shouldUseWebSearch(messages) && now >= searchCooldownUntil;
     const allowHydrogen = now >= hydrogenCooldownUntil;
+    const budget = estimateQuestionBudget(messages, wantSearch);
 
     const attempts: Array<{ model: string; useSearch: boolean; timeoutMs: number }> = [];
     if (allowHydrogen) {
@@ -150,25 +190,25 @@ export const geminiProvider: AIProvider = {
         attempts.push({
           model: 'gemini-4-hydrogen',
           useSearch: true,
-          timeoutMs: HYDROGEN_ATTEMPT_TIMEOUT_MS,
+          timeoutMs: budget.hydrogenTimeoutMs,
         });
       }
       attempts.push({
         model: 'gemini-4-hydrogen',
         useSearch: false,
-        timeoutMs: HYDROGEN_ATTEMPT_TIMEOUT_MS,
+        timeoutMs: budget.hydrogenTimeoutMs,
       });
     }
-    // Always include fast, high-throughput fallback + one quick retry on transient blips
+    // Include fast, high-throughput fallback + one quick retry on transient blips
     attempts.push({
       model: 'gemini-3.1-flash-lite',
       useSearch: false,
-      timeoutMs: LITE_ATTEMPT_TIMEOUT_MS,
+      timeoutMs: budget.liteTimeoutMs,
     });
     attempts.push({
       model: 'gemini-3.1-flash-lite',
       useSearch: false,
-      timeoutMs: LITE_ATTEMPT_TIMEOUT_MS,
+      timeoutMs: budget.liteTimeoutMs,
     });
 
     let lastErr: unknown;
@@ -200,7 +240,7 @@ export const geminiProvider: AIProvider = {
             systemInstruction,
             ...(attempt.useSearch ? { tools: [{ googleSearch: {} }] } : {}),
             ...(attempt.model === 'gemini-4-hydrogen'
-              ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }
+              ? { thinkingConfig: { thinkingLevel: budget.thinkingLevel } }
               : {}),
             abortSignal: scoped.signal,
           },

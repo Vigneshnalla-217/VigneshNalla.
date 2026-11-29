@@ -19,7 +19,22 @@ const PROVIDERS: readonly AIProvider[] = [
   deepseekProvider,
 ];
 
-const DEFAULT_PROVIDER_TIMEOUT_MS = 26000;
+function estimateChainTimeoutMs(messages: ChatTurn[]): number {
+  const latest = messages[messages.length - 1]?.content ?? '';
+  const totalChars = messages.reduce((sum, m) => sum + m.content.length, 0);
+  if (latest.length > 900 || totalChars > 3000) return 90000;
+  if (
+    latest.length > 260 ||
+    totalChars > 1200 ||
+    /\b(explain|structure|anatomy|step by step|proof|derive|solve|detailed|code|python|java|physics|chemistry)\b/i.test(
+      latest
+    )
+  ) {
+    return 65000;
+  }
+  return 38000;
+}
+
 const RETRY_BACKOFF_MS = 350;
 
 export function getConfiguredProvidersStatus(): {
@@ -89,7 +104,7 @@ export async function runProviderChainStream(options: {
   onSources: (sources: GroundingSource[]) => void;
 }): Promise<ChainStreamResult> {
   const activeProviders = (options.providersOverride ?? PROVIDERS).filter((p) => p.isConfigured());
-  const timeoutMs = options.timeoutMs ?? DEFAULT_PROVIDER_TIMEOUT_MS;
+  const timeoutMs = options.timeoutMs ?? estimateChainTimeoutMs(options.messages);
 
   if (activeProviders.length === 0) {
     return {
