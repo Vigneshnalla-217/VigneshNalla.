@@ -30,11 +30,63 @@ export function resetGeminiCooldownsForTests(): void {
   hydrogenCooldownUntil = 0;
 }
 
+const AUTHORITATIVE_DOMAINS = [
+  'wikipedia.org',
+  'wikidata.org',
+  'britannica.com',
+  'pubmed.ncbi.nlm.nih.gov',
+  'mayoclinic.org',
+  'my.clevelandclinic.org',
+  'arxiv.org',
+  'semanticscholar.org',
+  'docs.python.org',
+  'developer.mozilla.org',
+  'learn.microsoft.com',
+  'cloud.google.com',
+  'stackoverflow.com',
+  'github.com',
+  'reuters.com',
+  'apnews.com',
+  'investopedia.com',
+  'sec.gov',
+  'data.worldbank.org',
+  'stackexchange.com',
+  'reddit.com',
+  'quora.com',
+];
+
+function getSourceAuthorityRank(url: string): number {
+  try {
+    const host = new URL(url).hostname.toLowerCase();
+    for (let i = 0; i < AUTHORITATIVE_DOMAINS.length; i += 1) {
+      const domain = AUTHORITATIVE_DOMAINS[i];
+      if (host === domain || host.endsWith(`.${domain}`)) {
+        return i;
+      }
+    }
+  } catch {
+    // Ignore malformed URLs
+  }
+  return AUTHORITATIVE_DOMAINS.length;
+}
+
 function shouldUseWebSearch(messages: ChatTurn[]): boolean {
-  const latest = messages[messages.length - 1]?.content?.toLowerCase() ?? '';
-  return /\b(today|yesterday|tonight|latest|current|currently|news|price|prices|weather|forecast|score|scores|live|recent|recently|update|updates|2025|2026|who won|won the|release date|stock|exchange rate)\b/i.test(
-    latest
-  );
+  const latest = (messages[messages.length - 1]?.content ?? '').trim().toLowerCase();
+  if (!latest || latest.length < 4) return false;
+
+  // Skip external web search for simple greetings, developer identity, or Vignesh portfolio questions
+  if (
+    /^(hi|hello|hey|good\s+(morning|afternoon|evening)|thanks|thank you|ok|okay)[!.\s]*$/i.test(
+      latest
+    ) ||
+    /\b(who\s+(developed|built|created|made)\s+you|who\s+is\s+vignesh|vignesh\s+nalla|contact\s+vignesh|vignesh'?s\s+(skills|goals|education|portfolio|projects|email|github|instagram))\b/i.test(
+      latest
+    )
+  ) {
+    return false;
+  }
+
+  return true;
 }
 
 function estimateQuestionBudget(
@@ -278,7 +330,10 @@ export const geminiProvider: AIProvider = {
 
         scoped.cleanup();
         if (collectedSources.length > 0) {
-          onSources(collectedSources.slice(0, 5));
+          const prioritized = [...collectedSources].sort(
+            (a, b) => getSourceAuthorityRank(a.url) - getSourceAuthorityRank(b.url)
+          );
+          onSources(prioritized.slice(0, 6));
         }
         return;
       } catch (err) {
