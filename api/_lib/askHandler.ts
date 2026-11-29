@@ -1,9 +1,10 @@
 import process from 'node:process';
-import { askAI, getAskStatus } from '../../src/server/ask.js';
+import { askAI, Att, getAskStatus } from '../../src/server/ask.js';
 import { ChatImage, ChatTurn, GroundingSource } from './providers/types.js';
 import { sanitizeText, SlidingWindowRateLimiter } from './security.js';
 
 export const askRateLimiter = new SlidingWindowRateLimiter(5000);
+export const askAttachmentRateLimiter = new SlidingWindowRateLimiter(5000);
 
 const FRIENDLY_BUSY_MESSAGE =
   "I'm busy right now. Please try again in a minute, or email Vignesh.";
@@ -52,6 +53,7 @@ function consumeDailyQuota(): boolean {
 
 export function pruneAskStores(): void {
   askRateLimiter.prune(15 * 60 * 1000);
+  askAttachmentRateLimiter.prune(15 * 60 * 1000);
   const now = Date.now();
   for (const [key, entry] of askCache.entries()) {
     if (entry.expiresAt <= now) {
@@ -76,7 +78,112 @@ export function handleAskStatus() {
   };
 }
 
-function parseValidatedMessages(rawBody: Record<string, unknown>): {
+const ALLOWED_ATTACHMENT_MIMES = new Set<Att['mimeType']>([
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'application/pdf',
+  'text/plain',
+]);
+const MAX_ATTACHMENTS_SERVER = 4;
+const MAX_SINGLE_BINARY_BYTES = 3_500_000;
+const MAX_TOTAL_BINARY_BYTES = 5_000_000;
+const MAX_TEXT_ATTACHMENT_CHARS = 200_000;
+const BASE64_REGEX = /^[A-Za-z0-9+/]+={0,2}$/;
+
+function validateAttachments(
+  rawAttachments: unknown
+): { ok: true; attachments: Att[] } | { ok: false; error: string } {
+  if (rawAttachments === undefined || rawAttachments === null) {
+    return { ok: true, attachments: [] };
+  }
+  if (!Array.isArray(rawAttachments)) {
+    return { ok: false, error: 'Attachments must be an array.' };
+  }
+  if (rawAttachments.length > MAX_ATTACHMENTS_SERVER) {
+    return {
+      ok: false,
+      error: `You can attach up to ${MAX_ATTACHMENTS_SERVER} files per question.`,
+    };
+  }
+
+  const valid: Att[] = [];
+  let totalDecodedBytes = 0;
+
+  for (const item of rawAttachments) {
+    if (!item || typeof item !== 'object') {
+      return { ok: false, error: 'Invalid attachment item.' };
+    }
+    const raw = item as Record<string, unknown>;
+    const name = sanitizeText(raw.name, 160) || 'attachment';
+    const mimeType = typeof raw.mimeType === 'string' ? raw.mimeType.trim() : '';
+    const kind = raw.kind;
+
+    if (!ALLOWED_ATTACHMENT_MIMES.has(mimeType as Att['mimeType'])) {
+      return {
+        ok: false,
+        error: `Unsupported attachment type "${mimeType || 'unknown'}". Allowed: JPG, PNG, WebP, PDF, or text.`,
+      };
+    }
+
+    const expectedKind: Att['kind'] =
+      mimeType === 'application/pdf'
+        ? 'pdf'
+        : mimeType === 'text/plain'
+          ? 'text'
+          : 'image';
+
+    if (kind !== expectedKind) {
+      return { ok: false, error: 'Attachment kind does not match its MIME type.' };
+    }
+
+    if (typeof raw.data !== 'string' || raw.data.length === 0) {
+      return { ok: false, error: `Attachment "${name}" is empty.` };
+    }
+
+    if (expectedKind === 'text') {
+      const cleanedText = raw.data.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '');
+      if (cleanedText.length > MAX_TEXT_ATTACHMENT_CHARS) {
+        return { ok: false, error: `Text file "${name}" must be under 200 KB.` };
+      }
+      valid.push({
+        name,
+        mimeType: 'text/plain',
+        kind: 'text',
+        data: cleanedText,
+      });
+    } else {
+      const b64 = raw.data.trim();
+      if (b64.length % 4 !== 0 || !BASE64_REGEX.test(b64)) {
+        return { ok: false, error: `Attachment "${name}" contains invalid base64 data.` };
+      }
+      const decodedBytes = Buffer.byteLength(b64, 'base64');
+      if (decodedBytes === 0 || decodedBytes > MAX_SINGLE_BINARY_BYTES) {
+        return { ok: false, error: `Attachment "${name}" must be under 3.5 MB.` };
+      }
+      totalDecodedBytes += decodedBytes;
+      if (totalDecodedBytes > MAX_TOTAL_BINARY_BYTES) {
+        return {
+          ok: false,
+          error: 'Total attachment size must stay under 5 MB.',
+        };
+      }
+      valid.push({
+        name,
+        mimeType: mimeType as Att['mimeType'],
+        kind: expectedKind,
+        data: b64,
+      });
+    }
+  }
+
+  return { ok: true, attachments: valid };
+}
+
+function parseValidatedMessages(
+  rawBody: Record<string, unknown>,
+  hasAttachments: boolean
+): {
   ok: true;
   messages: ChatTurn[];
   latestQuestion: string;
@@ -129,6 +236,23 @@ function parseValidatedMessages(rawBody: Record<string, unknown>): {
     if (last && last.role === 'user') {
       return { ok: true, messages: turns.slice(-12), latestQuestion: last.content };
     }
+    if (hasAttachments) {
+      const defaultPrompt = 'What is in this image? Explain it in detail.';
+      return {
+        ok: true,
+        messages: [...turns.slice(-11), { role: 'user', content: defaultPrompt }],
+        latestQuestion: defaultPrompt,
+      };
+    }
+  }
+
+  if (hasAttachments) {
+    const defaultPrompt = 'What is in this image? Explain it in detail.';
+    return {
+      ok: true,
+      messages: [{ role: 'user', content: defaultPrompt }],
+      latestQuestion: defaultPrompt,
+    };
   }
 
   return { ok: false, error: 'Please enter a question to ask.' };
@@ -194,7 +318,33 @@ export function prepareAskRequest(
     };
   }
 
-  const parsed = parseValidatedMessages(rawBody);
+  const parsedAttachments = validateAttachments(rawBody.attachments);
+  if (parsedAttachments.ok === false) {
+    return {
+      kind: 'http-error',
+      status: 400,
+      body: { error: parsedAttachments.error, code: 'validation' },
+    };
+  }
+
+  const hasAttachments = parsedAttachments.attachments.length > 0;
+  if (hasAttachments) {
+    const attLimit = askAttachmentRateLimiter.isLimited(clientIp, 10 * 60 * 1000, 8);
+    if (attLimit.limited) {
+      return {
+        kind: 'http-error',
+        status: 429,
+        headers: { 'Retry-After': String(attLimit.retryAfterSec) },
+        body: {
+          error:
+            "You've reached the limit of 8 photo/file questions per 10 minutes. Please wait a moment, or email Vignesh directly.",
+          code: 'rate_limit',
+        },
+      };
+    }
+  }
+
+  const parsed = parseValidatedMessages(rawBody, hasAttachments);
   if (parsed.ok === false) {
     return {
       kind: 'http-error',
@@ -215,8 +365,8 @@ export function prepareAskRequest(
     };
   }
 
-  // Cache identical standalone or short-context questions to conserve provider quota under high load
-  const cacheEligible = parsed.messages.length <= 2;
+  // Cache identical standalone or short-context text-only questions to conserve provider quota
+  const cacheEligible = !hasAttachments && parsed.messages.length <= 2;
   const cacheKey = cacheEligible
     ? parsed.messages
         .map((m) => `${m.role}:${m.content.toLowerCase().replace(/\s+/g, ' ').trim()}`)
@@ -298,6 +448,7 @@ export function prepareAskRequest(
       try {
         const result = await askAI({
           messages: parsed.messages.slice(-12),
+          attachments: hasAttachments ? parsedAttachments.attachments : undefined,
           signal: activeSignal,
           onMeta: (providerId) => {
             if (!signal.aborted) {

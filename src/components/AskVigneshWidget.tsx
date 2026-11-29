@@ -1,4 +1,6 @@
 import {
+  ClipboardEvent as ReactClipboardEvent,
+  DragEvent as ReactDragEvent,
   FormEvent,
   KeyboardEvent as ReactKeyboardEvent,
   useCallback,
@@ -10,14 +12,17 @@ import {
 import {
   AlertTriangle,
   Bot,
+  Camera,
   Check,
   Copy,
   ExternalLink,
+  FileText,
   History,
   Image as ImageIcon,
   Mail,
   Maximize2,
   Minimize2,
+  Paperclip,
   RotateCcw,
   Send,
   SlidersHorizontal,
@@ -33,7 +38,14 @@ import {
 import { portfolioConfig } from '../data/portfolioConfig';
 import { useDeviceCapabilities } from '../hooks/useDeviceCapabilities';
 import { SPEECH_RATES, useSpeechSynthesis } from '../hooks/useSpeechSynthesis';
+import {
+  Attachment,
+  AttachmentMetadata,
+  fileToAttachment,
+  MAX_ATTACHMENTS,
+} from '../lib/attachments';
 import { safeStorageGet, safeStorageSet } from '../utils/safeBrowser';
+import CameraCaptureModal from './CameraCaptureModal';
 import { MarkdownMathRenderer } from './MarkdownMathRenderer';
 
 interface AskVigneshWidgetProps {
@@ -58,11 +70,13 @@ interface ChatMessage {
   id: string;
   role: 'user' | 'assistant';
   text: string;
+  attachments?: AttachmentMetadata[];
   sources?: SourceLink[];
   images?: ChatImageItem[];
   error?: string;
   canRetry?: boolean;
   retryPrompt?: string;
+  retryAttachments?: Attachment[];
 }
 
 interface ChatThread {
@@ -113,6 +127,39 @@ function isSafeHttpUrl(raw: unknown): raw is string {
   }
 }
 
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function sanitizeAttachmentMetadata(rawList: unknown): AttachmentMetadata[] | undefined {
+  if (!Array.isArray(rawList) || rawList.length === 0) return undefined;
+  const cleaned = rawList
+    .filter(
+      (a): a is AttachmentMetadata =>
+        Boolean(a) &&
+        typeof a === 'object' &&
+        typeof (a as AttachmentMetadata).id === 'string' &&
+        typeof (a as AttachmentMetadata).name === 'string' &&
+        ((a as AttachmentMetadata).kind === 'image' ||
+          (a as AttachmentMetadata).kind === 'pdf' ||
+          (a as AttachmentMetadata).kind === 'text')
+    )
+    .slice(0, MAX_ATTACHMENTS)
+    .map((a) => ({
+      id: a.id,
+      name: a.name,
+      mimeType: typeof a.mimeType === 'string' ? a.mimeType : 'application/octet-stream',
+      kind: a.kind,
+      size: typeof a.size === 'number' ? a.size : 0,
+      ...(typeof a.previewUrl === 'string' && a.previewUrl.startsWith('blob:')
+        ? { previewUrl: a.previewUrl }
+        : {}),
+    }));
+  return cleaned.length > 0 ? cleaned : undefined;
+}
+
 function sanitizeMessages(rawList: unknown): ChatMessage[] {
   if (!Array.isArray(rawList)) return [WELCOME_MESSAGE];
   const valid = rawList
@@ -125,7 +172,15 @@ function sanitizeMessages(rawList: unknown): ChatMessage[] {
         (m as ChatMessage).text.trim().length > 0 &&
         !(m as ChatMessage).error
     )
-    .slice(-MAX_MESSAGES_PER_THREAD);
+    .slice(-MAX_MESSAGES_PER_THREAD)
+    .map((m) => ({
+      id: typeof m.id === 'string' ? m.id : `msg-${Date.now()}`,
+      role: m.role,
+      text: m.text,
+      ...(m.sources ? { sources: m.sources } : {}),
+      ...(m.images ? { images: m.images } : {}),
+      ...(m.attachments ? { attachments: sanitizeAttachmentMetadata(m.attachments) } : {}),
+    }));
   return valid.length > 0 ? valid : [WELCOME_MESSAGE];
 }
 
@@ -224,7 +279,7 @@ export function AskVigneshWidget({
   onOpenChange,
   onJumpToContact,
 }: AskVigneshWidgetProps) {
-  const { reducedMotion } = useDeviceCapabilities();
+  const { reducedMotion, hasFinePointer, isCompactViewport } = useDeviceCapabilities();
 
   const initialStore = useMemo(() => loadSavedThreads(), []);
   const [threads, setThreads] = useState<ChatThread[]>(initialStore.threads);
@@ -237,6 +292,10 @@ export function AskVigneshWidget({
   const messages = activeThread?.messages ?? [WELCOME_MESSAGE];
 
   const [question, setQuestion] = useState('');
+  const [attachments, setAttachments] = useState<Attachment[]>([]);
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const [attachError, setAttachError] = useState('');
+  const [isDragOver, setIsDragOver] = useState(false);
   const [isStreaming, setIsStreaming] = useState(false);
   const [streamingMessageId, setStreamingMessageId] = useState<string | null>(null);
   const [isTypingWaiting, setIsTypingWaiting] = useState(false);
@@ -269,7 +328,21 @@ export function AskVigneshWidget({
   } = useSpeechSynthesis();
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const scrollEndRef = useRef<HTMLDivElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const nativeCameraInputRef = useRef<HTMLInputElement>(null);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const isNearBottomRef = useRef(true);
+  const prevOpenRef = useRef(open);
+  const prevHistoryOpenRef = useRef(historyOpen);
+  const prevThreadIdRef = useRef(activeThread?.id ?? '');
+  const prevMessagesLengthRef = useRef(messages.length);
+  const onOpenChangeRef = useRef(onOpenChange);
+  onOpenChangeRef.current = onOpenChange;
+  const lightboxImageRef = useRef(lightboxImage);
+  lightboxImageRef.current = lightboxImage;
+  const cameraOpenRef = useRef(cameraOpen);
+  cameraOpenRef.current = cameraOpen;
+  const createdPreviewUrlsRef = useRef<Set<string>>(new Set());
   const abortControllerRef = useRef<AbortController | null>(null);
   const pendingAutoReadIdRef = useRef<string | null>(null);
 
@@ -297,14 +370,31 @@ export function AskVigneshWidget({
     []
   );
 
-  // Persist multi-conversation history safely in localStorage
+  // Persist multi-conversation history safely in localStorage (never store base64 data)
   useEffect(() => {
     const compact = threads
       .map((t) => ({
         ...t,
         messages: t.messages
           .filter((m) => !m.error && m.text.trim().length > 0)
-          .slice(-MAX_MESSAGES_PER_THREAD),
+          .slice(-MAX_MESSAGES_PER_THREAD)
+          .map(({ retryAttachments: _omitRetry, ...rest }) => ({
+            ...rest,
+            ...(rest.attachments
+              ? {
+                  attachments: rest.attachments.map(
+                    ({ id, name, mimeType, kind, previewUrl, size }) => ({
+                      id,
+                      name,
+                      mimeType,
+                      kind,
+                      previewUrl,
+                      size,
+                    })
+                  ),
+                }
+              : {}),
+          })),
       }))
       .filter((t) => t.messages.length > 0)
       .slice(0, MAX_SAVED_THREADS);
@@ -325,15 +415,21 @@ export function AskVigneshWidget({
     };
   }, []);
 
-  // Auto-grow textarea cleanly for unlimited text input
+  // Keep textarea compact on mobile & desktop, growing only as needed
   useEffect(() => {
     const el = textareaRef.current;
     if (!el) return;
-    el.style.height = 'auto';
-    el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
+    if (!question) {
+      if (el.style.height !== '40px') {
+        el.style.height = '40px';
+      }
+      return;
+    }
+    el.style.height = '40px';
+    el.style.height = `${Math.min(Math.max(el.scrollHeight, 40), 108)}px`;
   }, [question, open]);
 
-  // Check /api/ask-status when panel opens
+  // Check /api/ask-status and focus input strictly when panel opens
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
@@ -351,10 +447,11 @@ export function AskVigneshWidget({
     const t = window.setTimeout(() => textareaRef.current?.focus(), 50);
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (lightboxImage) {
+        if (cameraOpenRef.current) return;
+        if (lightboxImageRef.current) {
           setLightboxImage(null);
         } else {
-          onOpenChange(false);
+          onOpenChangeRef.current(false);
         }
       }
     };
@@ -365,16 +462,60 @@ export function AskVigneshWidget({
       window.clearTimeout(t);
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [lightboxImage, onOpenChange, open]);
+  }, [open]);
 
-  // Scroll smoothly when conversation changes
+  const handleMessagesScroll = useCallback(() => {
+    const container = scrollContainerRef.current;
+    if (!container) return;
+    const distanceFromBottom =
+      container.scrollHeight - container.scrollTop - container.clientHeight;
+    isNearBottomRef.current = distanceFromBottom <= 80;
+  }, []);
+
+  // Scroll messages container without scrolling ancestor containers or smooth-scrolling streamed chunks
   useEffect(() => {
+    const wasOpen = prevOpenRef.current;
+    const wasHistoryOpen = prevHistoryOpenRef.current;
+    const prevThreadId = prevThreadIdRef.current;
+    const prevCount = prevMessagesLengthRef.current;
+
+    const currentThreadId = activeThread?.id ?? '';
+    const currentCount = messages.length;
+
+    prevOpenRef.current = open;
+    prevHistoryOpenRef.current = historyOpen;
+    prevThreadIdRef.current = currentThreadId;
+    prevMessagesLengthRef.current = currentCount;
+
     if (!open || historyOpen) return;
-    scrollEndRef.current?.scrollIntoView({
-      behavior: reducedMotion ? 'auto' : 'smooth',
-      block: 'end',
-    });
-  }, [historyOpen, messages, open, reducedMotion]);
+    const container = scrollContainerRef.current;
+    if (!container) return;
+
+    const justOpenedOrSwitched =
+      !wasOpen || wasHistoryOpen || prevThreadId !== currentThreadId;
+    const newMessageAdded = !justOpenedOrSwitched && currentCount > prevCount;
+
+    if (justOpenedOrSwitched) {
+      isNearBottomRef.current = true;
+      container.scrollTo({ top: container.scrollHeight, behavior: 'auto' });
+      return;
+    }
+
+    if (newMessageAdded) {
+      isNearBottomRef.current = true;
+      container.scrollTo({
+        top: container.scrollHeight,
+        behavior: reducedMotion ? 'auto' : 'smooth',
+      });
+      return;
+    }
+
+    const distanceFromBottom =
+      container.scrollHeight - container.scrollTop - container.clientHeight;
+    if (isNearBottomRef.current || distanceFromBottom <= 80) {
+      container.scrollTo({ top: container.scrollHeight, behavior: 'auto' });
+    }
+  }, [activeThread?.id, historyOpen, messages, open, reducedMotion]);
 
   const clearRevealPacer = useCallback(() => {
     if (revealTimerRef.current !== null) {
@@ -386,20 +527,27 @@ export function AskVigneshWidget({
     networkDoneRef.current = false;
   }, []);
 
-  // Abort active stream & reveal pacer on unmount
+  // Abort active stream, reveal pacer, and created preview object URLs on unmount
   useEffect(() => {
+    const previewUrls = createdPreviewUrlsRef.current;
     return () => {
       abortControllerRef.current?.abort();
       clearRevealPacer();
+      for (const url of previewUrls) {
+        URL.revokeObjectURL(url);
+      }
+      previewUrls.clear();
     };
   }, [clearRevealPacer]);
 
-  // Stop speech cleanly when widget closes
+  // Stop speech and reset transient modals cleanly when widget closes
   useEffect(() => {
     if (!open) {
       stopSpeech();
       clearSpeechError();
       setLightboxImage(null);
+      setCameraOpen(false);
+      setIsDragOver(false);
     }
   }, [clearSpeechError, open, stopSpeech]);
 
@@ -570,10 +718,125 @@ export function AskVigneshWidget({
     }
   };
 
-  const sendQuestion = async (rawPrompt: string, isRetry = false) => {
-    const trimmed = rawPrompt.trim();
-    if (!trimmed || isStreaming || !activeThread) return;
+  const addFiles = useCallback(
+    async (files: File[]) => {
+      if (files.length === 0) return;
+      setAttachError('');
+      const availableSlots = MAX_ATTACHMENTS - attachments.length;
+      if (availableSlots <= 0) {
+        setAttachError(`You can attach up to ${MAX_ATTACHMENTS} files per question.`);
+        return;
+      }
 
+      const selected = files.slice(0, availableSlots);
+      const skippedOverflow = files.length > availableSlots;
+      const added: Attachment[] = [];
+      const errors: string[] = [];
+
+      for (const file of selected) {
+        try {
+          const att = await fileToAttachment(file);
+          if (att.previewUrl) {
+            createdPreviewUrlsRef.current.add(att.previewUrl);
+          }
+          added.push(att);
+        } catch (err) {
+          errors.push(err instanceof Error ? err.message : `Could not attach ${file.name}.`);
+        }
+      }
+
+      if (added.length > 0) {
+        setAttachments((prev) => [...prev, ...added].slice(0, MAX_ATTACHMENTS));
+      }
+      if (errors.length > 0) {
+        setAttachError(errors[0]);
+      } else if (skippedOverflow) {
+        setAttachError(`Only the first ${MAX_ATTACHMENTS} attachments were kept (max ${MAX_ATTACHMENTS}).`);
+      }
+    },
+    [attachments.length]
+  );
+
+  const handleRemoveAttachment = useCallback((id: string) => {
+    setAttachments((prev) => {
+      const target = prev.find((a) => a.id === id);
+      if (target?.previewUrl) {
+        URL.revokeObjectURL(target.previewUrl);
+        createdPreviewUrlsRef.current.delete(target.previewUrl);
+      }
+      return prev.filter((a) => a.id !== id);
+    });
+    setAttachError('');
+  }, []);
+
+  const handleCameraButtonClick = useCallback(() => {
+    if (isStreaming) return;
+    setAttachError('');
+    if (!hasFinePointer && isCompactViewport && nativeCameraInputRef.current) {
+      nativeCameraInputRef.current.click();
+      return;
+    }
+    setCameraOpen(true);
+  }, [hasFinePointer, isCompactViewport, isStreaming]);
+
+  const handlePaste = useCallback(
+    (e: ReactClipboardEvent<HTMLTextAreaElement>) => {
+      const items = e.clipboardData?.items;
+      const files: File[] = [];
+      if (items) {
+        for (const item of Array.from(items)) {
+          if (item.kind === 'file') {
+            const f = item.getAsFile();
+            if (f) files.push(f);
+          }
+        }
+      }
+      if (files.length > 0) {
+        e.preventDefault();
+        void addFiles(files);
+      }
+    },
+    [addFiles]
+  );
+
+  const handleDragOver = useCallback((e: ReactDragEvent<HTMLDivElement>) => {
+    if (e.dataTransfer?.types?.includes('Files')) {
+      e.preventDefault();
+      e.stopPropagation();
+      setIsDragOver(true);
+    }
+  }, []);
+
+  const handleDragLeave = useCallback((e: ReactDragEvent<HTMLDivElement>) => {
+    if (e.currentTarget === e.target) {
+      setIsDragOver(false);
+    }
+  }, []);
+
+  const handleDrop = useCallback(
+    (e: ReactDragEvent<HTMLDivElement>) => {
+      e.preventDefault();
+      e.stopPropagation();
+      setIsDragOver(false);
+      if (isStreaming) return;
+      const dropped = Array.from(e.dataTransfer?.files ?? []);
+      if (dropped.length > 0) {
+        void addFiles(dropped);
+      }
+    },
+    [addFiles, isStreaming]
+  );
+
+  const sendQuestion = async (
+    rawPrompt: string,
+    isRetry = false,
+    retryAttachments?: Attachment[]
+  ) => {
+    const trimmed = rawPrompt.trim();
+    const outgoingAttachments = isRetry ? (retryAttachments ?? []) : attachments;
+    if ((!trimmed && outgoingAttachments.length === 0) || isStreaming || !activeThread) return;
+
+    const effectivePrompt = trimmed || 'What is in this image? Explain it in detail.';
     const targetThreadId = activeThread.id;
 
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
@@ -585,14 +848,28 @@ export function AskVigneshWidget({
           text: '',
           error: 'You appear to be offline. Reconnect to the internet and try again.',
           canRetry: true,
-          retryPrompt: trimmed,
+          retryPrompt: effectivePrompt,
+          ...(outgoingAttachments.length > 0 ? { retryAttachments: outgoingAttachments } : {}),
         },
       ]);
       return;
     }
 
-    const userMsgId = `u-${Date.now()}`;
-    const assistantMsgId = `a-${Date.now() + 1}`;
+    const now = Date.now();
+    const userMsgId = `u-${now}`;
+    const assistantMsgId = `a-${now + 1}`;
+
+    const attachmentMeta: AttachmentMetadata[] | undefined =
+      outgoingAttachments.length > 0
+        ? outgoingAttachments.map(({ id, name, mimeType, kind, previewUrl, size }) => ({
+            id,
+            name,
+            mimeType,
+            kind,
+            previewUrl,
+            size,
+          }))
+        : undefined;
 
     // Build follow-up context from last 12 valid turns in active thread
     const historyTurns = messages
@@ -607,11 +884,23 @@ export function AskVigneshWidget({
       const cleaned = isRetry ? prev.filter((m) => !m.error) : prev;
       const next = isRetry
         ? cleaned
-        : [...cleaned, { id: userMsgId, role: 'user' as const, text: trimmed }];
+        : [
+            ...cleaned,
+            {
+              id: userMsgId,
+              role: 'user' as const,
+              text: effectivePrompt,
+              ...(attachmentMeta ? { attachments: attachmentMeta } : {}),
+            },
+          ];
       return [...next, { id: assistantMsgId, role: 'assistant' as const, text: '' }];
     });
 
-    if (!isRetry) setQuestion('');
+    if (!isRetry) {
+      setQuestion('');
+      setAttachments([]);
+      setAttachError('');
+    }
     setHistoryOpen(false);
     stopSpeech();
     clearSpeechError();
@@ -627,15 +916,25 @@ export function AskVigneshWidget({
     abortControllerRef.current = controller;
 
     try {
+      const payloadBody: Record<string, unknown> = {
+        messages: [...historyTurns, { role: 'user' as const, content: effectivePrompt }],
+      };
+      if (outgoingAttachments.length > 0) {
+        payloadBody.attachments = outgoingAttachments.map(({ name, mimeType, kind, data }) => ({
+          name,
+          mimeType,
+          kind,
+          data,
+        }));
+      }
+
       const response = await fetch('/api/ask', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           Accept: 'text/event-stream, application/json',
         },
-        body: JSON.stringify({
-          messages: [...historyTurns, { role: 'user' as const, content: trimmed }],
-        }),
+        body: JSON.stringify(payloadBody),
         signal: controller.signal,
       });
 
@@ -694,7 +993,8 @@ export function AskVigneshWidget({
                     jsonPayload?.error ||
                     "I'm busy right now. Please try again in a minute, or email Vignesh.",
                   canRetry: true,
-                  retryPrompt: trimmed,
+                  retryPrompt: effectivePrompt,
+                  ...(outgoingAttachments.length > 0 ? { retryAttachments: outgoingAttachments } : {}),
                 }
               : m
           )
@@ -719,7 +1019,13 @@ export function AskVigneshWidget({
         updateThreadMessages(targetThreadId, (prev) =>
           prev.map((m) =>
             m.id === assistantMsgId
-              ? { ...m, error: msg, canRetry: !isDailyLimit, retryPrompt: trimmed }
+              ? {
+                  ...m,
+                  error: msg,
+                  canRetry: !isDailyLimit,
+                  retryPrompt: effectivePrompt,
+                  ...(outgoingAttachments.length > 0 ? { retryAttachments: outgoingAttachments } : {}),
+                }
               : m
           )
         );
@@ -788,7 +1094,8 @@ export function AskVigneshWidget({
                     ...m,
                     error: errMsg,
                     canRetry: true,
-                    retryPrompt: trimmed,
+                    retryPrompt: effectivePrompt,
+                    ...(outgoingAttachments.length > 0 ? { retryAttachments: outgoingAttachments } : {}),
                   }
                 : m
             )
@@ -838,7 +1145,8 @@ export function AskVigneshWidget({
                   ...m,
                   error: "I'm busy right now. Please try again in a minute, or email Vignesh.",
                   canRetry: true,
-                  retryPrompt: trimmed,
+                  retryPrompt: effectivePrompt,
+                  ...(outgoingAttachments.length > 0 ? { retryAttachments: outgoingAttachments } : {}),
                 }
               : m
           )
@@ -870,7 +1178,8 @@ export function AskVigneshWidget({
                   error:
                     "I'm busy right now. Please try again in a minute, or email Vignesh.",
                   canRetry: true,
-                  retryPrompt: trimmed,
+                  retryPrompt: effectivePrompt,
+                  ...(outgoingAttachments.length > 0 ? { retryAttachments: outgoingAttachments } : {}),
                 }
               : m
           )
@@ -892,11 +1201,6 @@ export function AskVigneshWidget({
       void sendQuestion(question);
     }
   };
-
-  const wordCount = useMemo(() => {
-    const trimmed = question.trim();
-    return trimmed ? trimmed.split(/\s+/).length : 0;
-  }, [question]);
 
   const savedThreadsCount = threads.filter((t) => t.messages.some((m) => m.role === 'user')).length;
 
@@ -921,31 +1225,46 @@ export function AskVigneshWidget({
           role="dialog"
           aria-modal="true"
           aria-labelledby="ask-vignesh-title"
-          className={`fixed inset-0 z-50 flex h-[100dvh] w-full flex-col transition-all ${
+          onDragOver={handleDragOver}
+          onDragLeave={handleDragLeave}
+          onDrop={handleDrop}
+          className={`fixed inset-0 z-50 flex h-[100dvh] w-full flex-col ${
             isExpanded
-              ? 'sm:inset-4 md:inset-6 sm:h-auto sm:w-auto'
-              : 'sm:inset-auto sm:right-4 sm:bottom-4 sm:h-[min(820px,92vh)] sm:w-[min(700px,94vw)]'
+              ? 'sm:inset-4 md:inset-6 sm:h-[calc(100dvh-2rem)] md:h-[calc(100dvh-3rem)] sm:w-auto'
+              : 'sm:inset-auto sm:right-4 sm:bottom-4 sm:h-[min(820px,92dvh)] sm:w-[min(700px,94vw)]'
           }`}
         >
-          <div className="flex h-full w-full flex-col overflow-hidden border-[var(--vn-border)] bg-[var(--vn-surface)] shadow-[0_24px_80px_rgba(0,0,0,0.75)] sm:rounded-2xl sm:border">
-            {/* Header */}
-            <div className="flex items-center justify-between gap-2 border-b border-[var(--vn-border)] bg-[var(--vn-canvas)]/75 px-4 py-3 sm:px-5 sm:py-3.5">
-              <div className="flex min-w-0 items-center gap-2.5">
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#FF557F]/40 bg-[#FF557F]/12">
-                  <Bot className="h-5 w-5 text-[#FF557F]" />
-                </div>
-                <div className="min-w-0">
-                  <h2
-                    id="ask-vignesh-title"
-                    className="truncate font-display text-base sm:text-lg font-bold text-[var(--vn-ink)]"
-                  >
-                    Ask Vignesh
-                  </h2>
-                  <p className="truncate text-xs text-[var(--vn-muted)]">
-                    Study helper, diagrams, coding &amp; portfolio guide
-                  </p>
+          <div
+            className={`relative flex min-h-0 flex-1 w-full flex-col overflow-hidden border-[var(--vn-border)] bg-[var(--vn-surface)] shadow-[0_24px_80px_rgba(0,0,0,0.75)] sm:rounded-2xl sm:border ${
+              isDragOver ? 'ring-2 ring-[#FF557F]' : ''
+            }`}
+          >
+            {isDragOver && (
+              <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-[#09070D]/75 backdrop-blur-xs">
+                <div className="rounded-2xl border border-[#FF557F]/70 bg-[var(--vn-canvas)] px-5 py-3 text-sm font-semibold text-[var(--vn-ink)] shadow-xl">
+                  Drop image, PDF, or code/text files to attach
                 </div>
               </div>
+            )}
+            {/* Fixed Header */}
+            <div className="shrink-0 border-b border-[var(--vn-border)] bg-[var(--vn-canvas)]/95">
+              <div className="flex items-center justify-between gap-2 px-4 py-3 sm:px-5 sm:py-3.5">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#FF557F]/40 bg-[#FF557F]/12">
+                    <Bot className="h-5 w-5 text-[#FF557F]" />
+                  </div>
+                  <div className="min-w-0">
+                    <h2
+                      id="ask-vignesh-title"
+                      className="truncate font-display text-base sm:text-lg font-bold text-[var(--vn-ink)]"
+                    >
+                      Ask Vignesh
+                    </h2>
+                    <p className="truncate text-xs text-[var(--vn-muted)]">
+                      Study helper, diagrams, coding &amp; portfolio guide
+                    </p>
+                  </div>
+                </div>
 
               <div className="flex shrink-0 items-center gap-1.5">
                 <button
@@ -1041,13 +1360,14 @@ export function AskVigneshWidget({
                   <X className="h-4 w-4" />
                 </button>
               </div>
+              </div>
             </div>
 
             {/* Collapsible Voice & Speed Settings Bar */}
             {speechSupported && speechSettingsOpen && (
               <div
                 id="ask-vignesh-speech-settings"
-                className="space-y-2.5 border-b border-[var(--vn-border)] bg-[var(--vn-canvas)]/90 px-4 py-3 text-xs sm:px-5"
+                className="shrink-0 space-y-2.5 border-b border-[var(--vn-border)] bg-[var(--vn-canvas)]/90 px-4 py-3 text-xs sm:px-5"
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-medium text-[var(--vn-ink)]">Auto-read replies</span>
@@ -1128,7 +1448,7 @@ export function AskVigneshWidget({
             {speechError && (
               <div
                 role="status"
-                className="flex items-center justify-between gap-2 border-b border-amber-500/30 bg-amber-500/10 px-4 py-2 text-xs text-amber-800 dark:text-amber-200"
+                className="flex shrink-0 items-center justify-between gap-2 border-b border-amber-500/30 bg-amber-500/10 px-4 py-2 text-xs text-amber-800 dark:text-amber-200"
               >
                 <span>{speechError}</span>
                 <button
@@ -1146,7 +1466,7 @@ export function AskVigneshWidget({
             {!isOnline && (
               <div
                 role="status"
-                className="flex items-center gap-2 border-b border-amber-500/30 bg-amber-500/10 px-4 py-2 text-xs text-amber-800 dark:text-amber-200"
+                className="flex shrink-0 items-center gap-2 border-b border-amber-500/30 bg-amber-500/10 px-4 py-2 text-xs text-amber-800 dark:text-amber-200"
               >
                 <WifiOff className="h-4 w-4 shrink-0 text-amber-400" />
                 <span>You are offline. Reconnect to ask a question.</span>
@@ -1157,7 +1477,7 @@ export function AskVigneshWidget({
             {anyProviderConfigured === false && (
               <div
                 role="status"
-                className="flex items-center justify-between gap-2 border-b border-[#9272FF]/30 bg-[#9272FF]/10 px-4 py-2 text-xs text-[var(--vn-ink)]"
+                className="flex shrink-0 items-center justify-between gap-2 border-b border-[#9272FF]/30 bg-[#9272FF]/10 px-4 py-2 text-xs text-[var(--vn-ink)]"
               >
                 <span>AI keys are not configured yet on this server.</span>
                 <button
@@ -1175,8 +1495,8 @@ export function AskVigneshWidget({
 
             {/* Saved Chat History View OR Active Conversation Log */}
             {historyOpen ? (
-              <div className="flex flex-1 flex-col overflow-hidden bg-[var(--vn-canvas)]/40">
-                <div className="flex items-center justify-between border-b border-[var(--vn-border)] px-4 py-3 sm:px-5">
+              <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-[var(--vn-canvas)]/40">
+                <div className="flex shrink-0 items-center justify-between border-b border-[var(--vn-border)] px-4 py-3 sm:px-5">
                   <div>
                     <h3 className="font-display text-sm sm:text-base font-bold text-[var(--vn-ink)]">
                       Saved Chat History
@@ -1207,7 +1527,7 @@ export function AskVigneshWidget({
                   </div>
                 </div>
 
-                <div className="flex-1 space-y-2.5 overflow-y-auto p-4 sm:p-5">
+                <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto overscroll-contain [overflow-anchor:none] p-4 sm:p-5">
                   {threads.map((thread) => {
                     const isActive = thread.id === activeThread?.id;
                     const msgCount = thread.messages.filter((m) => m.id !== 'welcome').length;
@@ -1249,10 +1569,12 @@ export function AskVigneshWidget({
               </div>
             ) : (
               <div
+                ref={scrollContainerRef}
+                onScroll={handleMessagesScroll}
                 role="log"
                 aria-live="polite"
                 aria-label="Conversation messages"
-                className="flex-1 space-y-4 overflow-y-auto p-4 sm:p-5"
+                className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain [overflow-anchor:none] p-4 sm:p-5"
               >
                 {messages.map((msg) => {
                   const visibleImages = (msg.images ?? []).filter(
@@ -1272,7 +1594,53 @@ export function AskVigneshWidget({
                         }`}
                       >
                         {msg.role === 'user' ? (
-                          <p className="whitespace-pre-wrap break-words">{msg.text}</p>
+                          <div className="space-y-2">
+                            {msg.attachments && msg.attachments.length > 0 && (
+                              <div className="flex flex-wrap gap-2">
+                                {msg.attachments.map((att) =>
+                                  att.kind === 'image' &&
+                                  att.previewUrl &&
+                                  !brokenImageUrls[att.previewUrl] ? (
+                                    <button
+                                      key={att.id}
+                                      type="button"
+                                      onClick={() =>
+                                        setLightboxImage({
+                                          url: att.previewUrl!,
+                                          title: att.name,
+                                          sourceName: 'Attached photo',
+                                          sourceUrl: '',
+                                        })
+                                      }
+                                      aria-label={`Preview attached photo ${att.name}`}
+                                      className="overflow-hidden rounded-lg border border-black/20 bg-black/15 focus-visible:outline-2 focus-visible:outline-[#09070D]"
+                                    >
+                                      <img
+                                        src={att.previewUrl}
+                                        alt={att.name}
+                                        onError={() =>
+                                          setBrokenImageUrls((prev) => ({
+                                            ...prev,
+                                            [att.previewUrl!]: true,
+                                          }))
+                                        }
+                                        className="h-16 w-16 object-cover"
+                                      />
+                                    </button>
+                                  ) : (
+                                    <span
+                                      key={att.id}
+                                      className="inline-flex max-w-[190px] items-center gap-1.5 rounded-lg border border-black/20 bg-black/15 px-2.5 py-1 text-xs font-medium text-[#09070D]"
+                                    >
+                                      <FileText className="h-3.5 w-3.5 shrink-0" />
+                                      <span className="truncate">{att.name}</span>
+                                    </span>
+                                  )
+                                )}
+                              </div>
+                            )}
+                            <p className="whitespace-pre-wrap break-words">{msg.text}</p>
+                          </div>
                         ) : (
                           <>
                             {msg.text.trim().length > 0 && (
@@ -1369,7 +1737,13 @@ export function AskVigneshWidget({
                                     <button
                                       type="button"
                                       disabled={isStreaming}
-                                      onClick={() => void sendQuestion(msg.retryPrompt!, true)}
+                                      onClick={() =>
+                                        void sendQuestion(
+                                          msg.retryPrompt!,
+                                          true,
+                                          msg.retryAttachments
+                                        )
+                                      }
                                       className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-[#FF557F]/50 bg-[#FF557F]/12 px-3 py-1.5 text-xs font-semibold text-[var(--vn-ink)] hover:bg-[#FF557F] hover:text-[#09070D]"
                                     >
                                       <RotateCcw className="h-3.5 w-3.5" />
@@ -1494,32 +1868,138 @@ export function AskVigneshWidget({
                   </div>
                 )}
 
-                <div ref={scrollEndRef} />
               </div>
             )}
 
-            {/* Unlimited Multi-Line Input Composer */}
+            {/* Compact Unlimited Input Composer with Camera & File Attachments */}
             <form
               onSubmit={handleSubmit}
-              className="border-t border-[var(--vn-border)] bg-[var(--vn-canvas)] p-3.5 sm:p-4"
+              className="shrink-0 border-t border-[var(--vn-border)] bg-[var(--vn-canvas)] px-3 py-2 sm:px-4 sm:py-2.5"
             >
-              <div className="flex items-end gap-2.5">
+              <input
+                ref={fileInputRef}
+                type="file"
+                multiple
+                accept="image/*,.heic,.heif,application/pdf,text/*,.md,.csv,.json,.js,.ts,.tsx,.jsx,.py,.java,.c,.cpp,.html,.css,.xml,.yml,.yaml,.log"
+                className="hidden"
+                onChange={(e) => {
+                  const files = Array.from(e.target.files ?? []);
+                  e.target.value = '';
+                  if (files.length > 0) void addFiles(files);
+                }}
+              />
+              <input
+                ref={nativeCameraInputRef}
+                type="file"
+                accept="image/*"
+                capture="environment"
+                className="hidden"
+                onChange={(e) => {
+                  const files = Array.from(e.target.files ?? []);
+                  e.target.value = '';
+                  if (files.length > 0) void addFiles(files);
+                }}
+              />
+
+              {attachError && (
+                <div
+                  role="alert"
+                  className="mb-2 flex items-center justify-between gap-2 rounded-lg border border-[#FF557F]/45 bg-[#FF557F]/12 px-2.5 py-1.5 text-xs text-[#FF557F]"
+                >
+                  <span>{attachError}</span>
+                  <button
+                    type="button"
+                    onClick={() => setAttachError('')}
+                    aria-label="Dismiss attachment error"
+                    className="shrink-0 rounded p-0.5 hover:bg-white/10"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              )}
+
+              {attachments.length > 0 && (
+                <div className="mb-2 flex flex-wrap gap-2">
+                  {attachments.map((att) => (
+                    <div
+                      key={att.id}
+                      className="group relative flex items-center gap-2 rounded-xl border border-[var(--vn-border)] bg-[var(--vn-surface)] p-1.5 pr-7 text-xs text-[var(--vn-ink)]"
+                    >
+                      {att.kind === 'image' && att.previewUrl ? (
+                        <img
+                          src={att.previewUrl}
+                          alt={att.name}
+                          className="h-10 w-10 shrink-0 rounded-lg object-cover"
+                        />
+                      ) : (
+                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#9272FF]/15 text-[#9272FF]">
+                          <FileText className="h-4 w-4" />
+                        </div>
+                      )}
+                      <div className="min-w-0 max-w-[130px]">
+                        <p className="truncate font-medium">{att.name}</p>
+                        <p className="text-[10px] text-[var(--vn-muted)]">
+                          {formatBytes(att.size)}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveAttachment(att.id)}
+                        disabled={isStreaming}
+                        aria-label={`Remove attachment ${att.name}`}
+                        className="absolute top-1 right-1 inline-flex h-5 w-5 items-center justify-center rounded-full bg-black/50 text-white hover:bg-[#FF557F] disabled:opacity-40"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div className="flex items-end gap-1.5 sm:gap-2">
                 <textarea
                   ref={textareaRef}
-                  rows={2}
+                  rows={1}
                   value={question}
                   onChange={(e) => setQuestion(e.target.value)}
                   onKeyDown={handleTextareaKeyDown}
-                  placeholder="Ask anything (e.g. Explain the structure of Heart, coding, Maths, Vignesh)..."
-                  aria-label="Ask a question (unlimited length)"
-                  className="max-h-40 min-h-[52px] w-full resize-none rounded-xl border border-[var(--vn-border)] bg-[var(--vn-surface)] px-3.5 py-3 text-base sm:text-[15px] leading-relaxed text-[var(--vn-ink)] placeholder:text-[var(--vn-muted)]/70 focus:border-[#FF557F] focus:outline-none"
+                  onPaste={handlePaste}
+                  placeholder="Ask anything"
+                  aria-label="Ask anything"
+                  className="max-h-28 min-h-[40px] w-full resize-none rounded-xl border border-[var(--vn-border)] bg-[var(--vn-surface)] px-3 py-2 text-sm sm:text-[15px] leading-snug text-[var(--vn-ink)] placeholder:text-[var(--vn-muted)]/70 focus:border-[#FF557F] focus:outline-none"
                 />
+
+                <button
+                  type="button"
+                  onClick={handleCameraButtonClick}
+                  disabled={isStreaming}
+                  aria-label="Take a photo with camera"
+                  title="Take photo"
+                  className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[var(--vn-border)] bg-[var(--vn-surface)] text-[var(--vn-muted)] transition-colors hover:border-[#9272FF]/60 hover:text-[var(--vn-ink)] disabled:opacity-45 focus-visible:outline-2 focus-visible:outline-[#9272FF]"
+                >
+                  <Camera className="h-4 w-4" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAttachError('');
+                    fileInputRef.current?.click();
+                  }}
+                  disabled={isStreaming}
+                  aria-label="Attach files"
+                  title="Attach image, PDF or text file"
+                  className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[var(--vn-border)] bg-[var(--vn-surface)] text-[var(--vn-muted)] transition-colors hover:border-[#9272FF]/60 hover:text-[var(--vn-ink)] disabled:opacity-45 focus-visible:outline-2 focus-visible:outline-[#9272FF]"
+                >
+                  <Paperclip className="h-4 w-4" />
+                </button>
+
                 {isStreaming ? (
                   <button
                     type="button"
                     onClick={handleStop}
                     aria-label="Stop generating response"
-                    className="inline-flex h-12 shrink-0 items-center gap-1.5 rounded-xl border border-[#FF557F]/60 bg-[#FF557F]/15 px-3.5 text-xs sm:text-sm font-semibold text-[#FF557F] hover:bg-[#FF557F] hover:text-[#09070D]"
+                    className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl border border-[#FF557F]/60 bg-[#FF557F]/15 px-3 text-xs font-semibold text-[#FF557F] hover:bg-[#FF557F] hover:text-[#09070D]"
                   >
                     <Square className="h-3.5 w-3.5 fill-current" />
                     <span>Stop</span>
@@ -1527,36 +2007,32 @@ export function AskVigneshWidget({
                 ) : (
                   <button
                     type="submit"
-                    disabled={!question.trim()}
+                    disabled={!question.trim() && attachments.length === 0}
                     aria-label="Send message"
-                    className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-r from-[#FF557F] to-[#9272FF] text-[#09070D] transition-all hover:brightness-110 disabled:opacity-45 focus-visible:outline-2 focus-visible:outline-[#FF557F]"
+                    className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-r from-[#FF557F] to-[#9272FF] text-[#09070D] transition-all hover:brightness-110 disabled:opacity-45 focus-visible:outline-2 focus-visible:outline-[#FF557F]"
                   >
                     <Send className="h-4 w-4" />
                   </button>
                 )}
               </div>
 
-              <div className="mt-2 flex items-center justify-between text-[11px] text-[var(--vn-muted)]">
-                <button
-                  type="button"
-                  onClick={() => {
-                    onOpenChange(false);
-                    onJumpToContact();
-                  }}
-                  className="underline-offset-2 hover:text-[#FF557F] hover:underline"
-                >
-                  Contact Vignesh directly
-                </button>
-                <span className="font-mono tabular-nums">
-                  {wordCount} {wordCount === 1 ? 'word' : 'words'} · Unlimited
-                </span>
-              </div>
-              <p className="mt-1 text-[11px] leading-snug text-[var(--vn-muted)]/85">
-                Don&apos;t share personal information. Answers are AI-generated and may contain mistakes.
+              <p className="mt-1 text-center text-[10px] leading-tight text-[var(--vn-muted)]/85">
+                developed by Vignesh , AI can make mistakes
               </p>
             </form>
           </div>
         </div>
+      )}
+
+      {/* Live Desktop Camera Capture Modal */}
+      {cameraOpen && (
+        <CameraCaptureModal
+          onCapture={(file) => {
+            setCameraOpen(false);
+            void addFiles([file]);
+          }}
+          onClose={() => setCameraOpen(false)}
+        />
       )}
 
       {/* Fullscreen Image Lightbox Preview */}
@@ -1577,15 +2053,19 @@ export function AskVigneshWidget({
                 <p className="truncate text-sm font-semibold text-[var(--vn-ink)]">
                   {lightboxImage.title}
                 </p>
-                <a
-                  href={lightboxImage.sourceUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 text-xs text-[#9272FF] hover:underline"
-                >
-                  <span>Source: {lightboxImage.sourceName}</span>
-                  <ExternalLink className="h-3 w-3" />
-                </a>
+                {isSafeHttpUrl(lightboxImage.sourceUrl) ? (
+                  <a
+                    href={lightboxImage.sourceUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-xs text-[#9272FF] hover:underline"
+                  >
+                    <span>Source: {lightboxImage.sourceName}</span>
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
+                ) : (
+                  <p className="text-xs text-[var(--vn-muted)]">{lightboxImage.sourceName}</p>
+                )}
               </div>
               <button
                 type="button"

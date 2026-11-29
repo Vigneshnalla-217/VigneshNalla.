@@ -329,7 +329,15 @@ async function startServer() {
     next();
   });
 
-  app.use(express.json({ limit: '1mb' }));
+  const askJsonParser = express.json({ limit: '6mb' });
+  const defaultJsonParser = express.json({ limit: '32kb' });
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    if (req.path === '/api/ask') {
+      askJsonParser(req, res, next);
+    } else {
+      defaultJsonParser(req, res, next);
+    }
+  });
 
   // Global per-IP API rate limit (generous ceiling for shared NAT/campus networks)
   app.use('/api', (req: Request, res: Response, next: NextFunction) => {
@@ -655,6 +663,15 @@ async function startServer() {
 
   // Global error handler
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    const httpErr = err as { type?: string; status?: number };
+    if (httpErr?.type === 'entity.too.large' || httpErr?.status === 413) {
+      if (res.headersSent) return;
+      res.status(413).json({
+        error: 'Upload is too large (max 5 MB). Please compress or attach fewer files.',
+        code: 'validation',
+      });
+      return;
+    }
     console.error('Unhandled server error:', err instanceof Error ? err.message : 'Unknown error');
     if (res.headersSent) return;
     res.status(500).json({ error: 'Internal server error.' });

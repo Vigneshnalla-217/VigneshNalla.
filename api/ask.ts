@@ -18,10 +18,33 @@ function extractClientIp(request: Request): string {
   return request.headers.get('x-real-ip')?.trim() || 'unknown';
 }
 
+const MAX_VERCEL_BODY_BYTES = 5 * 1024 * 1024;
+
 export async function POST(request: Request): Promise<Response> {
+  const rawContentLength = Number(request.headers.get('content-length'));
+  if (Number.isFinite(rawContentLength) && rawContentLength > MAX_VERCEL_BODY_BYTES) {
+    return Response.json(
+      {
+        error: 'Upload is too large (max 5 MB). Please compress or attach fewer files.',
+        code: 'validation',
+      },
+      { status: 413 }
+    );
+  }
+
   let body: Record<string, unknown> = {};
   try {
-    body = (await request.json()) as Record<string, unknown>;
+    const rawText = await request.text();
+    if (Buffer.byteLength(rawText, 'utf8') > MAX_VERCEL_BODY_BYTES) {
+      return Response.json(
+        {
+          error: 'Upload is too large (max 5 MB). Please compress or attach fewer files.',
+          code: 'validation',
+        },
+        { status: 413 }
+      );
+    }
+    body = JSON.parse(rawText) as Record<string, unknown>;
   } catch {
     return Response.json({ error: 'Invalid JSON request body.' }, { status: 400 });
   }

@@ -129,6 +129,18 @@ export default function App() {
     setIntroActive(true);
   }, []);
 
+  const handleAskOpenChange = useCallback((nextOpen: boolean) => {
+    setAskOpen(nextOpen);
+  }, []);
+
+  const handleJumpToContact = useCallback(() => {
+    navigateToSection('contact');
+  }, [navigateToSection]);
+
+  const handleOpenAskVignesh = useCallback(() => {
+    setAskOpen(true);
+  }, []);
+
   if (isNotFoundRoute) {
     return (
       <NotFoundView
@@ -181,8 +193,8 @@ export default function App() {
         <Suspense fallback={null}>
           <AskVigneshWidget
             open={askOpen}
-            onOpenChange={setAskOpen}
-            onJumpToContact={() => navigateToSection('contact')}
+            onOpenChange={handleAskOpenChange}
+            onJumpToContact={handleJumpToContact}
           />
         </Suspense>
       </SectionErrorBoundary>
@@ -195,7 +207,7 @@ export default function App() {
             theme={theme}
             onToggleTheme={handleToggleTheme}
             onNavigate={navigateToSection}
-            onOpenAskVignesh={() => setAskOpen(true)}
+            onOpenAskVignesh={handleOpenAskVignesh}
             onReplayIntro={handleReplayIntro}
           />
         </Suspense>
