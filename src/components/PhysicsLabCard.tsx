@@ -198,14 +198,14 @@ export function PhysicsLabCard() {
   return (
     <div
       ref={containerRef}
-      className="rounded-2xl border border-[var(--vn-border)] bg-[var(--vn-surface)] p-5 sm:p-6"
+      className="flex h-full flex-col justify-between rounded-2xl border border-[var(--vn-border)] bg-[var(--vn-surface)] p-6 sm:p-8"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <p className="font-mono text-xs font-medium text-[var(--vn-accent-crimson)]">
             MPC Physics Lab
           </p>
-          <h3 className="mt-0.5 font-display text-lg font-bold text-[var(--vn-ink)]">
+          <h3 className="mt-1 font-display text-xl sm:text-2xl font-bold text-[var(--vn-ink)]">
             Projectile Kinematics Sandbox
           </h3>
         </div>

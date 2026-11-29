@@ -457,7 +457,7 @@ export function PortraitDisintegration() {
             <p className="font-display text-base font-semibold text-[var(--vn-ink)]">
               {portfolioConfig.personal.displayName}
             </p>
-            <p className="text-xs text-[var(--vn-muted)]">{portfolioConfig.brand.domain}</p>
+            <p className="text-sm text-[var(--vn-muted)]">{portfolioConfig.brand.domain}</p>
           </div>
           <span className="font-mono text-xs font-semibold text-[#FF557F]">
             {portfolioConfig.brand.monogram}

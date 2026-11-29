@@ -4,14 +4,15 @@ import { CinematicPreloader } from './components/CinematicPreloader';
 import { ContactSection } from './components/ContactSection';
 import { CustomCursor } from './components/CustomCursor';
 import { Footer } from './components/Footer';
+import { GallerySection } from './components/GallerySection';
 import { HeroSection } from './components/HeroSection';
 import { Navbar } from './components/Navbar';
 import { NotFoundView } from './components/NotFoundView';
-import { ProjectsSection } from './components/ProjectsSection';
 import { ScrollProgressBar } from './components/ScrollProgressBar';
 import { SectionErrorBoundary } from './components/SectionErrorBoundary';
 import { SkillsSection } from './components/SkillsSection';
 import { StorySection } from './components/StorySection';
+import { StudyHubSection } from './components/StudyHubSection';
 import { useDeviceCapabilities } from './hooks/useDeviceCapabilities';
 import { safeMatchMedia, safeStorageGet, safeStorageSet } from './utils/safeBrowser';
 
@@ -104,9 +105,15 @@ export default function App() {
   }, [isNotFoundRoute]);
 
   useEffect(() => {
-    if (typeof window !== 'undefined' && window.location.hash === '#owner-analytics') {
-      setAnalyticsOpen(true);
-    }
+    if (typeof window === 'undefined') return;
+    const syncHash = () => {
+      if (window.location.hash === '#owner-analytics') {
+        setAnalyticsOpen(true);
+      }
+    };
+    syncHash();
+    window.addEventListener('hashchange', syncHash);
+    return () => window.removeEventListener('hashchange', syncHash);
   }, []);
 
   const navigateToSection = useCallback(
@@ -173,7 +180,11 @@ export default function App() {
         </SectionErrorBoundary>
 
         <SectionErrorBoundary>
-          <ProjectsSection />
+          <StudyHubSection onOpenAskVignesh={handleOpenAskVignesh} />
+        </SectionErrorBoundary>
+
+        <SectionErrorBoundary>
+          <GallerySection />
         </SectionErrorBoundary>
 
         <SectionErrorBoundary>
@@ -181,11 +192,7 @@ export default function App() {
         </SectionErrorBoundary>
       </main>
 
-      <Footer
-        onOpenAnalytics={() => setAnalyticsOpen(true)}
-        onReplayIntro={handleReplayIntro}
-        onOpenCommandPalette={() => setPaletteOpen(true)}
-      />
+      <Footer onOpenCommandPalette={() => setPaletteOpen(true)} />
 
       <BackToTopButton />
 
@@ -209,6 +216,7 @@ export default function App() {
             onNavigate={navigateToSection}
             onOpenAskVignesh={handleOpenAskVignesh}
             onReplayIntro={handleReplayIntro}
+            onOpenAnalytics={() => setAnalyticsOpen(true)}
           />
         </Suspense>
       )}

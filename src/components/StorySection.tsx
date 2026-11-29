@@ -1,48 +1,44 @@
-import { lazy, Suspense, useRef, useState } from 'react';
-import { motion, useScroll, useTransform } from 'motion/react';
-import { Award, BookOpen, Compass, Cpu, GraduationCap, Layers, Target } from 'lucide-react';
-import { portfolioConfig } from '../data/portfolioConfig';
+import { useMemo, useState } from 'react';
+import { motion } from 'motion/react';
+import {
+  BookOpen,
+  CheckCircle2,
+  Clock,
+  Compass,
+  Cpu,
+  GraduationCap,
+  Layers,
+  Sparkles,
+} from 'lucide-react';
+import { LearningTopic, portfolioConfig } from '../data/portfolioConfig';
 import { useDeviceCapabilities } from '../hooks/useDeviceCapabilities';
-import { SectionErrorBoundary } from './SectionErrorBoundary';
 import { SectionHeader } from './SectionHeader';
-import { TiltSurface } from './TiltSurface';
-
-const PhysicsLabCard = lazy(() =>
-  import('./PhysicsLabCard').then((mod) => ({ default: mod.PhysicsLabCard }))
-);
 
 const pillarIcons = [BookOpen, Cpu, Layers, Compass];
 
+type RoadmapFilter = 'All' | LearningTopic['stage'];
+
 export function StorySection() {
   const { reducedMotion } = useDeviceCapabilities();
-  const timelineRef = useRef<HTMLDivElement>(null);
+  const [roadmapFilter, setRoadmapFilter] = useState<RoadmapFilter>('All');
 
-  const [activeGoalId, setActiveGoalId] = useState<string>(portfolioConfig.goals.items[0].id);
-  const [selectedStageId, setSelectedStageId] = useState<string>(portfolioConfig.journey[0].id);
-
-  const { scrollYProgress } = useScroll({
-    target: timelineRef,
-    offset: ['start 75%', 'end 65%'],
-  });
-  const lineScaleY = useTransform(scrollYProgress, [0, 1], [0.05, 1]);
-
-  const activeGoal =
-    portfolioConfig.goals.items.find((g) => g.id === activeGoalId) ?? portfolioConfig.goals.items[0];
-  const activeStage =
-    portfolioConfig.journey.find((s) => s.id === selectedStageId) ?? portfolioConfig.journey[0];
+  const filteredTopics = useMemo(() => {
+    if (roadmapFilter === 'All') return portfolioConfig.skills.learningTopics;
+    return portfolioConfig.skills.learningTopics.filter((t) => t.stage === roadmapFilter);
+  }, [roadmapFilter]);
 
   return (
-    <section id="story" className="relative py-20 sm:py-24">
+    <section id="story" className="relative py-24 sm:py-32">
       <div className="mx-auto max-w-6xl px-4 sm:px-8 2xl:max-w-7xl">
         <SectionHeader
-          index="02"
+          index="01"
           eyebrow="Story & Direction"
           title={portfolioConfig.about.heading}
           description={portfolioConfig.education.subheading}
         />
 
-        {/* Bento Row 1: Narrative + 4 Pillars */}
-        <div className="mt-12 grid grid-cols-1 gap-6 lg:grid-cols-12">
+        {/* Row 1: Narrative + 4 Core Pillars */}
+        <div className="mt-14 grid grid-cols-1 gap-8 lg:grid-cols-12">
           <motion.div
             initial={reducedMotion ? false : { opacity: 0, y: 18 }}
             whileInView={{ opacity: 1, y: 0 }}
@@ -65,258 +61,146 @@ export function StorySection() {
             </div>
           </motion.div>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:col-span-6">
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:col-span-6">
             {portfolioConfig.about.pillars.map((pillar, index) => {
               const Icon = pillarIcons[index % pillarIcons.length];
               return (
-                <TiltSurface key={pillar.title} className="h-full" maxTiltDeg={4}>
-                  <article className="flex h-full flex-col justify-between rounded-2xl border border-[var(--vn-border)] bg-[var(--vn-surface)] p-5 transition-colors hover:border-[#FF557F]/45">
-                    <div className="flex items-center gap-3">
-                      <Icon className="h-5 w-5 shrink-0 text-[#FF557F]" />
-                      <h3 className="font-display text-base font-semibold text-[var(--vn-ink)]">
-                        {pillar.title}
-                      </h3>
-                    </div>
-                    <p className="mt-3 text-sm leading-relaxed text-[var(--vn-muted)]">
-                      {pillar.detail}
-                    </p>
-                  </article>
-                </TiltSurface>
+                <article
+                  key={pillar.title}
+                  className="flex h-full flex-col justify-between rounded-2xl border border-[var(--vn-border)] bg-[var(--vn-surface)] p-6 transition-colors hover:border-[#FF557F]/40"
+                >
+                  <div className="flex items-center gap-3">
+                    <Icon className="h-5 w-5 shrink-0 text-[#FF557F]" />
+                    <h3 className="font-display text-lg font-semibold text-[var(--vn-ink)]">
+                      {pillar.title}
+                    </h3>
+                  </div>
+                  <p className="mt-3 text-base leading-relaxed text-[var(--vn-muted)]">
+                    {pillar.detail}
+                  </p>
+                </article>
               );
             })}
           </div>
         </div>
 
-        {/* Bento Row 2: Academic MPC Card + Interactive Physics Sandbox */}
-        <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-12">
-          <div className="flex flex-col justify-between rounded-2xl border border-[var(--vn-border)] bg-[var(--vn-surface)] p-6 sm:p-7 lg:col-span-6">
-            {portfolioConfig.education.items.map((edu) => (
-              <div key={edu.id}>
-                <div className="flex items-start justify-between gap-4">
-                  <div>
-                    <p className="font-mono text-xs font-medium text-[var(--vn-accent-crimson)]">
-                      {edu.timeframe}
-                    </p>
-                    <h3 className="mt-1.5 font-display text-2xl font-bold text-[var(--vn-ink)]">
-                      {edu.level}
-                    </h3>
-                    <p className="mt-1 text-sm font-medium text-[var(--vn-accent-violet)]">
-                      {edu.stream}
-                    </p>
-                  </div>
-                  <GraduationCap className="h-6 w-6 shrink-0 text-[#FF557F]" />
-                </div>
-
-                <p className="mt-4 text-sm leading-relaxed text-[var(--vn-muted)]">
-                  {edu.description}
-                </p>
-
-                <div className="mt-5 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-[var(--vn-border)] pt-4 text-xs text-[var(--vn-muted)]">
-                  {edu.subjects.map((subject, idx) => (
-                    <span key={subject} className="inline-flex items-center gap-3">
-                      <span className="font-medium text-[var(--vn-ink)]">{subject}</span>
-                      {idx < edu.subjects.length - 1 && (
-                        <span aria-hidden="true" className="opacity-35">
-                          ·
-                        </span>
-                      )}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            ))}
-
-            {/* Honest Certifications Placeholder */}
-            <div className="mt-6 rounded-xl border border-[var(--vn-border)] bg-[var(--vn-canvas)] p-4">
-              <div className="flex items-center gap-2 text-xs font-semibold text-[var(--vn-ink)]">
-                <Award className="h-4 w-4 text-[#9272FF]" />
-                <span>Certifications &amp; Coursework</span>
-              </div>
-              {portfolioConfig.education.certifications.length > 0 ? (
-                <ul className="mt-2.5 space-y-1.5 text-xs text-[var(--vn-muted)]">
-                  {portfolioConfig.education.certifications.map((cert) => (
-                    <li key={cert.id} className="flex items-center justify-between gap-2">
-                      <span className="text-[var(--vn-ink)]">{cert.title}</span>
-                      <span>{cert.issuer}</span>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="mt-2 text-xs leading-relaxed text-[var(--vn-muted)]">
-                  No formal technical certifications yet—currently focused on Intermediate MPC studies alongside self-paced Python and Java foundations.
-                </p>
-              )}
-            </div>
-          </div>
-
-          <div className="lg:col-span-6">
-            <SectionErrorBoundary
-              silentFallback={
-                <div className="rounded-2xl border border-[var(--vn-border)] bg-[var(--vn-surface)] p-6 text-sm text-[var(--vn-muted)]">
-                  Interactive MPC Physics Lab could not initialize on this device.
-                </div>
-              }
+        {/* Row 2: Academic Path */}
+        <div className="mt-8">
+          {portfolioConfig.education.items.map((edu) => (
+            <div
+              key={edu.id}
+              className="rounded-2xl border border-[var(--vn-border)] bg-[var(--vn-surface)] p-6 sm:p-8"
             >
-              <Suspense
-                fallback={
-                  <div className="flex h-full min-h-[300px] items-center justify-center rounded-2xl border border-[var(--vn-border)] bg-[var(--vn-surface)] text-sm text-[var(--vn-muted)]">
-                    Loading Physics Sandbox...
-                  </div>
-                }
-              >
-                <PhysicsLabCard />
-              </Suspense>
-            </SectionErrorBoundary>
-          </div>
-        </div>
-
-        {/* Row 3: Scroll-Driven Self-Drawing Timeline (Now -> Next -> Future) + Interactive 7 Goals */}
-        <div className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-12">
-          {/* Self-drawing Journey Timeline */}
-          <div
-            ref={timelineRef}
-            className="rounded-2xl border border-[var(--vn-border)] bg-[var(--vn-surface)] p-6 sm:p-7 lg:col-span-6"
-          >
-            <div className="flex items-center justify-between gap-4">
-              <div>
-                <p className="font-mono text-xs font-medium text-[var(--vn-accent-violet)]">
-                  Now &rarr; Next &rarr; Future
-                </p>
-                <h3 className="mt-1 font-display text-xl font-bold text-[var(--vn-ink)]">
-                  Learning Trajectory
-                </h3>
-              </div>
-              <span className="font-mono text-xs text-[var(--vn-muted)]">
-                {activeStage.phaseLabel}
-              </span>
-            </div>
-
-            <div className="relative mt-6 pl-7">
-              <div
-                aria-hidden="true"
-                className="absolute top-2 bottom-2 left-2.5 w-[2px] rounded-full bg-[var(--vn-border)]"
-              />
-              {!reducedMotion && (
-                <motion.div
-                  aria-hidden="true"
-                  style={{ scaleY: lineScaleY, transformOrigin: 'top center' }}
-                  className="absolute top-2 bottom-2 left-2.5 w-[2px] rounded-full bg-gradient-to-b from-[#FF557F] via-[#C44D9E] to-[#9272FF]"
-                />
-              )}
-
-              <div className="space-y-4">
-                {portfolioConfig.journey.map((stage) => {
-                  const isSelected = stage.id === activeStage.id;
-                  return (
-                    <button
-                      key={stage.id}
-                      type="button"
-                      onClick={() => setSelectedStageId(stage.id)}
-                      className={`relative block w-full rounded-xl border p-4 text-left transition-colors focus-visible:outline-2 focus-visible:outline-[#FF557F] ${
-                        isSelected
-                          ? 'border-[#FF557F]/55 bg-[var(--vn-canvas)]'
-                          : 'border-[var(--vn-border)] bg-transparent hover:border-[#9272FF]/45'
-                      }`}
-                    >
-                      <span
-                        aria-hidden="true"
-                        className={`absolute top-5 -left-[23px] h-3 w-3 rounded-full border-2 ${
-                          isSelected
-                            ? 'border-[#FF557F] bg-[#FF557F]'
-                            : 'border-[#9272FF] bg-[var(--vn-surface)]'
-                        }`}
-                      />
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono text-[11px] font-semibold text-[var(--vn-accent-crimson)]">
-                          {stage.phase} · {stage.stepNumber}
-                        </span>
-                        {stage.isCurrent && (
-                          <span className="font-mono text-[11px] font-medium text-[var(--vn-accent-violet)]">
-                            Active
-                          </span>
-                        )}
-                      </div>
-                      <h4 className="mt-1 font-display text-base font-semibold text-[var(--vn-ink)]">
-                        {stage.title}
-                      </h4>
-                      {isSelected && (
-                        <div className="mt-2 space-y-2">
-                          <p className="text-xs leading-relaxed text-[var(--vn-muted)]">
-                            {stage.summary}
-                          </p>
-                          <div className="flex flex-wrap gap-x-2.5 gap-y-1 text-[11px] text-[var(--vn-ink)]">
-                            {stage.highlights.map((hl, i) => (
-                              <span key={hl} className="inline-flex items-center gap-2.5">
-                                <span>{hl}</span>
-                                {i < stage.highlights.length - 1 && (
-                                  <span aria-hidden="true" className="opacity-35">
-                                    ·
-                                  </span>
-                                )}
-                              </span>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-
-          {/* Interactive 7 Goals Matrix */}
-          <div className="flex flex-col justify-between rounded-2xl border border-[var(--vn-border)] bg-[var(--vn-surface)] p-6 sm:p-7 lg:col-span-6">
-            <div>
-              <div className="flex items-center justify-between gap-4">
+              <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
                 <div>
                   <p className="font-mono text-xs font-medium text-[var(--vn-accent-crimson)]">
-                    Roadmap
+                    {edu.timeframe}
                   </p>
-                  <h3 className="mt-1 font-display text-xl font-bold text-[var(--vn-ink)]">
-                    {portfolioConfig.goals.heading}
+                  <h3 className="mt-1.5 font-display text-2xl font-bold text-[var(--vn-ink)]">
+                    {edu.level}
                   </h3>
+                  <p className="mt-1 text-base font-medium text-[var(--vn-accent-violet)]">
+                    {edu.stream}
+                  </p>
                 </div>
-                <Target className="h-5 w-5 text-[#FF557F]" />
+                <GraduationCap className="h-6 w-6 shrink-0 text-[#FF557F]" />
               </div>
 
-              <div className="mt-5 grid grid-cols-1 gap-2">
-                {portfolioConfig.goals.items.map((goal) => {
-                  const selected = goal.id === activeGoal.id;
-                  return (
-                    <button
-                      key={goal.id}
-                      type="button"
-                      onClick={() => setActiveGoalId(goal.id)}
-                      className={`flex min-h-[44px] items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-[#9272FF] ${
-                        selected
-                          ? 'border-[#9272FF]/60 bg-[var(--vn-canvas)] text-[var(--vn-ink)]'
-                          : 'border-[var(--vn-border)] text-[var(--vn-muted)] hover:text-[var(--vn-ink)]'
+              <p className="mt-4 max-w-3xl text-base leading-relaxed text-[var(--vn-muted)]">
+                {edu.description}
+              </p>
+
+              <div className="mt-5 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-[var(--vn-border)] pt-4 text-sm text-[var(--vn-muted)]">
+                {edu.subjects.map((subject, idx) => (
+                  <span key={subject} className="inline-flex items-center gap-3">
+                    <span className="font-medium text-[var(--vn-ink)]">{subject}</span>
+                    {idx < edu.subjects.length - 1 && (
+                      <span aria-hidden="true" className="opacity-35">
+                        ·
+                      </span>
+                    )}
+                  </span>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+
+        {/* Row 3: Unified My Learning Roadmap (Done / Learning / Next) */}
+        <div className="mt-8 rounded-2xl border border-[var(--vn-border)] bg-[var(--vn-surface)] p-6 sm:p-8">
+          <div className="flex flex-col justify-between gap-5 border-b border-[var(--vn-border)] pb-6 sm:flex-row sm:items-end">
+            <div>
+              <p className="font-mono text-xs font-medium text-[var(--vn-accent-violet)]">
+                Roadmap
+              </p>
+              <h3 className="mt-1 font-display text-2xl font-bold text-[var(--vn-ink)]">
+                My Learning Roadmap
+              </h3>
+              <p className="mt-2 max-w-2xl text-base leading-relaxed text-[var(--vn-muted)]">
+                From core MPC reasoning and programming fundamentals to applied AI and software engineering.
+              </p>
+            </div>
+
+            <div
+              role="group"
+              aria-label="Filter learning roadmap by stage"
+              className="flex flex-wrap items-center gap-2 shrink-0"
+            >
+              {(['All', 'Done', 'Learning', 'Next'] as const).map((stage) => (
+                <button
+                  key={stage}
+                  type="button"
+                  onClick={() => setRoadmapFilter(stage)}
+                  aria-pressed={roadmapFilter === stage}
+                  className={`min-h-[40px] rounded-xl border px-4 py-2 text-sm font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#9272FF] ${
+                    roadmapFilter === stage
+                      ? 'border-[#9272FF]/60 bg-[#9272FF]/15 text-[var(--vn-ink)]'
+                      : 'border-[var(--vn-border)] text-[var(--vn-muted)] hover:text-[var(--vn-ink)]'
+                  }`}
+                >
+                  {stage}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="mt-6 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
+            {filteredTopics.map((topic) => (
+              <article
+                key={topic.id}
+                className="flex flex-col justify-between rounded-2xl border border-[var(--vn-border)] bg-[var(--vn-canvas)] p-5"
+              >
+                <div>
+                  <div className="flex items-center justify-between gap-2 text-sm">
+                    <span className="font-mono text-xs text-[var(--vn-muted)]">{topic.track}</span>
+                    <span
+                      className={`inline-flex items-center gap-1 font-mono text-xs font-semibold ${
+                        topic.stage === 'Done'
+                          ? 'text-emerald-500'
+                          : topic.stage === 'Learning'
+                            ? 'text-[#FF557F]'
+                            : 'text-[#9272FF]'
                       }`}
                     >
-                      <span className="flex items-center gap-3 min-w-0">
-                        <span className="font-mono text-xs font-semibold text-[#FF557F] shrink-0">
-                          {goal.index}
-                        </span>
-                        <span className="truncate text-sm font-medium">{goal.title}</span>
-                      </span>
-                      <span className="font-mono text-[11px] opacity-75 shrink-0 hidden sm:inline">
-                        {goal.category}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="mt-5 rounded-xl border border-[var(--vn-border)] bg-[var(--vn-canvas)] p-4">
-              <p className="font-mono text-[11px] font-medium text-[var(--vn-accent-violet)]">
-                {activeGoal.index} · {activeGoal.category}
-              </p>
-              <p className="mt-1 text-sm leading-relaxed text-[var(--vn-muted)]">
-                {activeGoal.description}
-              </p>
-            </div>
+                      {topic.stage === 'Done' ? (
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                      ) : topic.stage === 'Learning' ? (
+                        <Sparkles className="h-3.5 w-3.5" />
+                      ) : (
+                        <Clock className="h-3.5 w-3.5" />
+                      )}
+                      <span>{topic.stage}</span>
+                    </span>
+                  </div>
+                  <h4 className="mt-2.5 font-display text-lg font-semibold text-[var(--vn-ink)]">
+                    {topic.title}
+                  </h4>
+                </div>
+                <p className="mt-2.5 text-base leading-relaxed text-[var(--vn-muted)]">
+                  {topic.note}
+                </p>
+              </article>
+            ))}
           </div>
         </div>
       </div>

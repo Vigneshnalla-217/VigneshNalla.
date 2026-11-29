@@ -30,7 +30,9 @@ export function SectionHeader({ index, eyebrow, title, description }: SectionHea
         {title}
       </h2>
       {description && (
-        <p className="mt-4 text-base leading-relaxed text-[var(--vn-muted)]">{description}</p>
+        <p className="mt-4 text-base sm:text-lg leading-relaxed text-[var(--vn-muted)]">
+          {description}
+        </p>
       )}
     </motion.div>
   );

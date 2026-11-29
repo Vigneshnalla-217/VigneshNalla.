@@ -19,7 +19,7 @@ export const openrouterProvider = createOpenAICompatibleProvider({
   modelEnvKey: 'OPENROUTER_MODEL',
   defaultModel: 'openrouter/free',
   extraHeaders: {
-    'HTTP-Referer': 'https://vigneshnalla.com',
+    'HTTP-Referer': 'https://vigneshnalla.vercel.app',
     'X-Title': 'Ask Vignesh',
   },
 });

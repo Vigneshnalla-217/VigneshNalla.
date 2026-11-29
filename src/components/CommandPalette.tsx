@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
+  BarChart3,
   Bot,
   Check,
   Command,
@@ -23,6 +24,7 @@ interface CommandPaletteProps {
   onNavigate: (id: string) => void;
   onOpenAskVignesh: () => void;
   onReplayIntro: () => void;
+  onOpenAnalytics: () => void;
 }
 
 interface PaletteAction {
@@ -42,6 +44,7 @@ export function CommandPalette({
   onNavigate,
   onOpenAskVignesh,
   onReplayIntro,
+  onOpenAnalytics,
 }: CommandPaletteProps) {
   const [query, setQuery] = useState('');
   const [copiedEmail, setCopiedEmail] = useState(false);
@@ -122,6 +125,17 @@ export function CommandPalette({
         },
       },
       {
+        id: 'owner-analytics',
+        group: 'Actions',
+        label: 'Owner Analytics',
+        hint: '#owner-analytics',
+        icon: BarChart3,
+        perform: () => {
+          onClose();
+          onOpenAnalytics();
+        },
+      },
+      {
         id: 'open-github',
         group: 'Links',
         label: 'Open GitHub Profile',
@@ -144,7 +158,7 @@ export function CommandPalette({
         },
       },
     ];
-  }, [copiedEmail, onClose, onNavigate, onOpenAskVignesh, onReplayIntro, onToggleTheme, theme]);
+  }, [copiedEmail, onClose, onNavigate, onOpenAnalytics, onOpenAskVignesh, onReplayIntro, onToggleTheme, theme]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();

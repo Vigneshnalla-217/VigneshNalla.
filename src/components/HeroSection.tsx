@@ -178,12 +178,12 @@ export function HeroSection({ theme }: HeroSectionProps) {
             <div className="mt-7 flex flex-wrap items-center gap-3.5">
               <button
                 type="button"
-                onClick={() => scrollTo('projects')}
+                onClick={() => scrollTo('studyhub')}
                 onPointerMove={handleMagneticMove}
                 onPointerLeave={handleMagneticLeave}
-                className="group inline-flex min-h-[46px] items-center gap-2.5 rounded-xl bg-gradient-to-r from-[#FF557F] to-[#C44D9E] px-6 py-3 text-sm font-semibold text-[#09070D] shadow-[0_8px_28px_rgba(255,85,127,0.28)] transition-all duration-200 hover:brightness-110 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF557F]"
+                className="group inline-flex min-h-[46px] items-center gap-2.5 rounded-xl bg-gradient-to-r from-[#FF557F] to-[#C44D9E] px-6 py-3 text-base font-semibold text-[#09070D] transition-all duration-200 hover:brightness-110 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF557F]"
               >
-                <span>Explore My Work</span>
+                <span>Open Study Hub</span>
                 <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1" />
               </button>
 
@@ -192,7 +192,7 @@ export function HeroSection({ theme }: HeroSectionProps) {
                 onClick={() => scrollTo('contact')}
                 onPointerMove={handleMagneticMove}
                 onPointerLeave={handleMagneticLeave}
-                className="group inline-flex min-h-[46px] items-center gap-2.5 rounded-xl border border-[var(--vn-border)] bg-[var(--vn-surface)] px-6 py-3 text-sm font-semibold text-[var(--vn-ink)] transition-all duration-200 hover:border-[#9272FF]/60 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#9272FF]"
+                className="group inline-flex min-h-[46px] items-center gap-2.5 rounded-xl border border-[var(--vn-border)] bg-[var(--vn-surface)] px-6 py-3 text-base font-semibold text-[var(--vn-ink)] transition-all duration-200 hover:border-[#9272FF]/60 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#9272FF]"
               >
                 <span>Contact Me</span>
                 <ArrowDownRight className="h-4 w-4 text-[#9272FF] transition-transform duration-200 group-hover:translate-x-0.5 group-hover:translate-y-0.5" />
@@ -250,29 +250,29 @@ export function HeroSection({ theme }: HeroSectionProps) {
         </div>
 
         {/* Full-Width Summary Row Below Hero Split */}
-        <div className="mt-14 grid grid-cols-2 gap-6 border-t border-[var(--vn-border)] pt-8 sm:grid-cols-4">
+        <div className="mt-16 grid grid-cols-2 gap-6 border-t border-[var(--vn-border)] pt-8 sm:grid-cols-4">
           <div>
-            <p className="text-xs font-medium text-[var(--vn-muted)]">Current Stage</p>
+            <p className="text-sm font-medium text-[var(--vn-muted)]">Current Stage</p>
             <p className="mt-1 font-display text-base font-semibold text-[var(--vn-ink)]">
               Intermediate 2nd Year
             </p>
           </div>
           <div>
-            <p className="text-xs font-medium text-[var(--vn-muted)]">Academic Stream</p>
+            <p className="text-sm font-medium text-[var(--vn-muted)]">Academic Stream</p>
             <p className="mt-1 font-display text-base font-semibold text-[var(--vn-ink)]">
               MPC
             </p>
           </div>
           <div>
-            <p className="text-xs font-medium text-[var(--vn-muted)]">Learning Focus</p>
+            <p className="text-sm font-medium text-[var(--vn-muted)]">Core Languages</p>
             <p className="mt-1 font-display text-base font-semibold text-[var(--vn-ink)]">
               Python &amp; Java
             </p>
           </div>
           <div>
-            <p className="text-xs font-medium text-[var(--vn-muted)]">Experience Level</p>
+            <p className="text-sm font-medium text-[var(--vn-muted)]">Focus Area</p>
             <p className="mt-1 font-display text-base font-semibold text-[#FF557F]">
-              Currently Learning
+              Software &amp; AI
             </p>
           </div>
         </div>

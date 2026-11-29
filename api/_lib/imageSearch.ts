@@ -116,7 +116,7 @@ async function fetchWikipediaTopicImages(topic: string): Promise<ChatImage[]> {
       {
         headers: {
           Accept: 'application/json',
-          'User-Agent': 'VigneshPortfolioEducationalBot/1.0 (https://vigneshnalla.com)',
+          'User-Agent': 'VigneshPortfolioEducationalBot/1.0 (https://vigneshnalla.vercel.app)',
         },
       },
       3800
@@ -193,7 +193,7 @@ async function fetchWikimediaCommonsDiagrams(topic: string): Promise<ChatImage[]
       {
         headers: {
           Accept: 'application/json',
-          'User-Agent': 'VigneshPortfolioEducationalBot/1.0 (https://vigneshnalla.com)',
+          'User-Agent': 'VigneshPortfolioEducationalBot/1.0 (https://vigneshnalla.vercel.app)',
         },
       },
       4000
@@ -273,7 +273,7 @@ async function fetchOgImageFromGroundedPage(source: GroundingSource): Promise<Ch
       {
         headers: {
           Accept: 'text/html,application/xhtml+xml',
-          'User-Agent': 'VigneshPortfolioEducationalBot/1.0 (https://vigneshnalla.com)',
+          'User-Agent': 'VigneshPortfolioEducationalBot/1.0 (https://vigneshnalla.vercel.app)',
         },
         redirect: 'follow',
       },

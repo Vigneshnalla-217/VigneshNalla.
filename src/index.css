@@ -49,6 +49,8 @@
   body {
     background-color: var(--vn-canvas);
     color: var(--vn-ink);
+    font-size: 16px;
+    line-height: 1.6;
     overflow-x: clip;
     transition: background-color 0.2s ease, color 0.2s ease;
   }

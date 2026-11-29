@@ -1,7 +1,7 @@
 import { portfolioConfig } from '../../src/data/portfolioConfig.js';
 
 function buildPortfolioFacts(): string {
-  const { personal, social, about, skills, aiInnovation, projects, education, goals } = portfolioConfig;
+  const { personal, social, about, skills, aiInnovation, education } = portfolioConfig;
 
   const skillLines = skills.items
     .map((s) => `- ${s.name} (${s.status}): ${s.tagline} Focus: ${s.focusAreas.join('; ')}.`)
@@ -11,61 +11,45 @@ function buildPortfolioFacts(): string {
     .map((t) => `- ${t.name} [${t.category}]: ${t.summary}`)
     .join('\n');
 
-  const starterProjects = projects.items
-    .map(
-      (p) =>
-        `- ${p.title} (${p.stageLabel}): ${p.summary}${p.githubUrl ? ` | GitHub: ${p.githubUrl}` : ''}${p.liveUrl ? ` | Live: ${p.liveUrl}` : ''}`
-    )
-    .join('\n');
-
-  const plannedAiProjects = aiInnovation.plannedProjects
-    .map((p) => `- ${p.title} (${p.status}): ${p.summary}`)
+  const roadmapLines = skills.learningTopics
+    .map((t) => `- [${t.stage}] ${t.title} (${t.track}): ${t.note}`)
     .join('\n');
 
   const eduLines = education.items
     .map((e) => `- ${e.level} (${e.stream}, ${e.timeframe}): ${e.description}`)
     .join('\n');
 
-  const certLines =
-    education.certifications.length > 0
-      ? education.certifications.map((c) => `- ${c.title} (${c.issuer}, ${c.date})`).join('\n')
-      : 'None earned or listed yet.';
-
-  const goalLines = goals.items.map((g) => `${g.index}. ${g.title}: ${g.description}`).join('\n');
-
   return `
 Full Name: ${personal.displayName}
 Title: ${personal.title}
 About: ${about.paragraphs.join(' ')}
-Resume URL: ${personal.resumeUrl ? personal.resumeUrl : 'Not published yet.'}
+Resume URL: ${personal.resumeUrl ? personal.resumeUrl : 'Available upon request.'}
 
 Education (CRITICAL PRIVACY RULE — NEVER mention or guess a school or college name):
 ${eduLines}
 
-Certifications:
-${certLines}
-
 Programming Skills:
 ${skillLines}
-Planned Next Technologies: ${skills.upcomingTopics.join(', ')}
+Upcoming Focus: ${skills.upcomingTopics.join(', ')}
 
-Starter Projects (not yet published independently):
-${starterProjects}
+My Learning Roadmap:
+${roadmapLines}
 
-Planned AI Projects:
-${plannedAiProjects}
+Interactive Site Sections:
+- #story: Story, academic path, and My Learning Roadmap
+- #skills: Python, Java, AI Tools, and AI Concepts & Learning
+- #studyhub: Interactive MPC Physics Kinematics Lab, Live Browser Python Sandbox, and Ask Vignesh AI Study Helper
+- #gallery: Workspace & Study Visual Gallery
+- #contact: Direct email & message form
 
-AI Tools (Honest Categorization):
+AI Tools Used & Explored:
 ${toolLines}
-
-Goals:
-${goalLines}
 
 Contact & Links:
 - Email: ${social.email}
 - GitHub: ${social.githubUrl}
 - Instagram: ${social.instagramUrl} (${social.instagramHandle})
-- LinkedIn: ${social.linkedinUrl ?? 'Not available yet.'}
+- LinkedIn: ${social.linkedinUrl ?? 'Not linked yet.'}
 - Website: https://${portfolioConfig.brand.domain}
 `.trim();
 }

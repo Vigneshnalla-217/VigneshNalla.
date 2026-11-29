@@ -116,7 +116,7 @@ export interface GoalItem {
 export const portfolioConfig = {
   brand: {
     monogram: 'VN',
-    domain: 'vigneshnalla.com',
+    domain: 'vigneshnalla.vercel.app',
     signature: 'DESIGNED & BUILT BY VIGNESH',
   },
 
@@ -187,40 +187,40 @@ export const portfolioConfig = {
   },
 
   navigation: [
-    { id: 'home', label: 'Home' },
     { id: 'story', label: 'Story' },
     { id: 'skills', label: 'Skills' },
-    { id: 'projects', label: 'Projects' },
+    { id: 'studyhub', label: 'Study Hub' },
+    { id: 'gallery', label: 'Gallery' },
     { id: 'contact', label: 'Contact' },
   ],
 
   about: {
     heading: 'Building My Future, One Line at a Time.',
     paragraphs: [
-      "I'm Vignesh Nalla, an MPC student in my second year with a growing passion for software development, artificial intelligence, and modern technology.",
-      "I'm at the beginning of my coding journey, learning Python and Java while exploring how core programming concepts and AI tools work together to build useful digital experiences.",
-      'I believe in staying curious, practising consistently, and getting better with every project.',
+      "I'm Vignesh Nalla, an Intermediate 2nd Year MPC student with a strong focus on software development, artificial intelligence, and modern web engineering.",
+      'I build foundations in Python and Java while pairing mathematical thinking with modern AI workflows to create practical digital tools.',
+      'I stay curious, practise daily, and turn concepts into working code.',
     ],
     pillars: [
       {
         title: 'Academic Foundation',
         detail:
-          'Intermediate 2nd Year in MPC (Mathematics, Physics, Chemistry), strengthening analytical reasoning and structured problem solving.',
+          'Intermediate 2nd Year in MPC (Mathematics, Physics, Chemistry), sharpening analytical reasoning and structured problem solving.',
       },
       {
         title: 'Programming Focus',
         detail:
-          'Building core fluency in Python and Java syntax, logic flow, functions, and object-oriented thinking from the ground up.',
+          'Developing fluency in Python and Java syntax, logic flow, functions, and object-oriented design.',
       },
       {
-        title: 'AI & Innovation Interest',
+        title: 'AI & Innovation',
         detail:
-          'Exploring how Generative AI, Large Language Models, and Python-based automation can augment software engineering.',
+          'Applying Generative AI, Large Language Models, and Python scripting to accelerate learning and engineering.',
       },
       {
-        title: 'Developer Mindset',
+        title: 'Builder Mindset',
         detail:
-          'Committed to honest progress, daily curiosity, clean code habits, and learning deliberately through hands-on practice.',
+          'Focused on steady progress, clean code habits, and turning every concept into hands-on practice.',
       },
     ],
   },
@@ -349,9 +349,9 @@ export const portfolioConfig = {
   },
 
   skills: {
-    heading: 'Foundations in Progress',
+    heading: 'Foundations in Action',
     subheading:
-      'Every expert started at line one. Here are the programming languages, live Python exercises, and AI concepts I am actively learning right now—honestly represented without inflated percentages.',
+      'Building strong technical fluency in Python, Java, and applied AI concepts through focused practice and real code.',
     items: [
       {
         id: 'python',
@@ -395,52 +395,52 @@ export const portfolioConfig = {
       },
       {
         id: 'topic-mpc-math',
-        title: 'MPC Trigonometry, Kinematics & Vectors',
+        title: 'Intermediate MPC Reasoning & Physics Logic',
         track: 'MPC & CS',
         stage: 'Done',
-        note: 'Quantitative reasoning applied directly to physics and geometry code.',
+        note: 'Trigonometry, kinematics, and vectors applied directly to code.',
       },
       {
         id: 'topic-py-ds',
-        title: 'Lists, Dictionaries & Problem Solving',
+        title: 'Python Problem Solving & Data Structures',
         track: 'Python',
         stage: 'Learning',
-        note: 'Structuring beginner algorithms and clean text-processing scripts.',
+        note: 'Clean modular scripts using lists, dictionaries, and math logic.',
       },
       {
         id: 'topic-java-oop',
-        title: 'Java Classes, Methods & OOP Basics',
+        title: 'Java Classes, Methods & OOP Architecture',
         track: 'Java',
         stage: 'Learning',
-        note: 'Practising static typing, constructors, and modular class design.',
+        note: 'Mastering static typing, constructors, and object-oriented design.',
       },
       {
         id: 'topic-prompts',
-        title: 'Prompt Engineering & LLM Mechanics',
+        title: 'Prompt Engineering & LLM Workflows',
         track: 'AI & Web',
         stage: 'Learning',
         note: 'Understanding system instructions, context windows, and verification.',
       },
       {
         id: 'topic-git',
-        title: 'Git Workflows & First GitHub Repos',
+        title: 'Real-World Software & GitHub Releases',
         track: 'AI & Web',
         stage: 'Next',
-        note: 'Publishing clean starter Python and Java repositories openly.',
+        note: 'Shipping documented Python, Java, and full-stack web builds.',
       },
       {
         id: 'topic-dsa',
-        title: 'Core Data Structures & Algorithms',
+        title: 'Algorithms, Complexity & Web Systems',
         track: 'MPC & CS',
         stage: 'Next',
-        note: 'Stacks, queues, recursion, and asymptotic complexity.',
+        note: 'Data structures, backend APIs, and scalable frontend design.',
       },
       {
-        id: 'topic-py-ai',
-        title: 'Python API Clients & AI Study Tools',
+        id: 'topic-career',
+        title: 'Applied AI & Software Engineering',
         track: 'AI & Web',
         stage: 'Next',
-        note: 'Connecting Python logic to server-side AI workflows.',
+        note: 'Building reliable AI-powered products as a software engineer.',
       },
     ] satisfies LearningTopic[],
     pythonSnippets: [
@@ -496,9 +496,9 @@ print("Primes below 50:", primes)`,
   aiInnovation: {
     heading: 'Artificial Intelligence & Innovation',
     subheading:
-      'My journey into Artificial Intelligence—combining honest curiosity, modern AI tools, foundational concepts I am studying, and future AI applications I plan to build.',
+      'Exploring modern AI tools, core machine learning principles, and practical ways software and AI work together.',
     vision:
-      'My goal is to bridge strong mathematical reasoning from MPC and clean Python engineering with modern Generative AI—building transparent, practical tools that help students and developers think and create faster.',
+      'Bridging quantitative reasoning from MPC and clean Python engineering with modern Generative AI to build fast, transparent tools for students and developers.',
     demonstratedVsLearning: {
       demonstrated: [
         'Analytical and quantitative problem solving from Intermediate MPC (Mathematics, Physics, Chemistry)',
@@ -714,9 +714,9 @@ print("Primes below 50:", primes)`,
   },
 
   projects: {
-    heading: 'Starter Project Ideas',
+    heading: 'Engineering & Code',
     subheading:
-      'I have not published independent projects yet. Below is my live GitHub feed alongside the first starter blueprints I am planning as I grow in Python, Java, and AI.',
+      'Exploring Python, Java, and modern web engineering through hands-on coding and interactive study builds.',
     items: [
       {
         id: 'python-playground',
@@ -755,7 +755,7 @@ print("Primes below 50:", primes)`,
         title: 'Personal Portfolio Website',
         stageLabel: 'Starter Concept · Coming Soon',
         summary:
-          'My personal digital identity at vigneshnalla.com—designed to document my educational path, programming skills, AI journey, and upcoming software projects.',
+          'My personal digital portfolio at vigneshnalla.vercel.app—built to share my educational path, programming skills, interactive study hub, and AI exploration.',
         plannedScope: [
           'Centralized configuration for effortless updates',
           'Scroll-driven portrait disintegration & lazy Three.js hero stage',

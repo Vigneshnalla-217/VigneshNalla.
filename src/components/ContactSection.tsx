@@ -163,7 +163,7 @@ export function ContactSection() {
   };
 
   return (
-    <section id="contact" className="relative py-20 sm:py-24">
+    <section id="contact" className="relative py-24 sm:py-32">
       <div className="mx-auto max-w-6xl px-4 sm:px-8 2xl:max-w-7xl">
         <SectionHeader
           index="05"
@@ -172,7 +172,7 @@ export function ContactSection() {
           description={portfolioConfig.contact.subheading}
         />
 
-        <div className="mt-12 grid grid-cols-1 gap-8 lg:grid-cols-12">
+        <div className="mt-14 grid grid-cols-1 gap-8 lg:grid-cols-12">
           {/* Direct Channels Column */}
           <motion.div
             initial={reducedMotion ? false : { opacity: 0, y: 18 }}
@@ -252,10 +252,10 @@ export function ContactSection() {
               noValidate
               className="rounded-2xl border border-[var(--vn-border)] bg-[var(--vn-surface)] p-6 sm:p-8"
             >
-              <h3 className="font-display text-xl font-semibold text-[var(--vn-ink)]">
+              <h3 className="font-display text-2xl font-bold text-[var(--vn-ink)]">
                 Send a Message
               </h3>
-              <p className="mt-1 text-sm text-[var(--vn-muted)]">
+              <p className="mt-1.5 text-base text-[var(--vn-muted)]">
                 Fill out the form below to send a message directly or open it in your email app.
               </p>
 
