@@ -52,8 +52,11 @@ export default function App() {
 
   const [introActive, setIntroActive] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
-    if (safeMatchMedia('(prefers-reduced-motion: reduce)')) return false;
-    return safeStorageGet('session', 'vn_intro_seen') !== '1';
+    return !safeMatchMedia('(prefers-reduced-motion: reduce)')?.matches;
+  });
+  const [introDone, setIntroDone] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return true;
+    return Boolean(safeMatchMedia('(prefers-reduced-motion: reduce)')?.matches);
   });
 
   // Sync theme to <html> class and localStorage safely
@@ -130,9 +133,15 @@ export default function App() {
     setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
   }, []);
 
+  const handleIntroDone = useCallback(() => {
+    setIntroActive(false);
+    setIntroDone(true);
+  }, []);
+
   const handleReplayIntro = useCallback(() => {
-    if (safeMatchMedia('(prefers-reduced-motion: reduce)')) return;
+    if (safeMatchMedia('(prefers-reduced-motion: reduce)')?.matches) return;
     window.scrollTo({ top: 0, behavior: 'auto' });
+    setIntroDone(false);
     setIntroActive(true);
   }, []);
 
@@ -162,13 +171,13 @@ export default function App() {
   return (
     <div className="min-h-screen bg-[var(--vn-canvas)] text-[var(--vn-ink)]">
       <ScrollProgressBar />
-      <CinematicPreloader active={introActive} onComplete={() => setIntroActive(false)} />
+      <CinematicPreloader active={introActive} onDone={handleIntroDone} />
       <CustomCursor />
       <Navbar />
 
       <main>
         <SectionErrorBoundary>
-          <HeroSection theme={theme} />
+          <HeroSection theme={theme} sceneEnabled={introDone} />
         </SectionErrorBoundary>
 
         <SectionErrorBoundary>

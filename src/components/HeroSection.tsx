@@ -21,9 +21,10 @@ const HeroScene3D = lazy(() =>
 
 interface HeroSectionProps {
   theme: 'dark' | 'light';
+  sceneEnabled?: boolean;
 }
 
-export function HeroSection({ theme }: HeroSectionProps) {
+export function HeroSection({ theme, sceneEnabled = true }: HeroSectionProps) {
   const { reducedMotion, hasFinePointer, isLowSpec } = useDeviceCapabilities();
   const sectionRef = useRef<HTMLElement>(null);
   const [enable3D, setEnable3D] = useState(false);
@@ -33,9 +34,9 @@ export function HeroSection({ theme }: HeroSectionProps) {
     disabled: reducedMotion,
   });
 
-  // Load Three.js ONLY after page is interactive, hero is visible, and device supports WebGL cleanly
+  // Load Three.js ONLY after intro completes, hero is visible, and device supports WebGL cleanly
   useEffect(() => {
-    if (reducedMotion || isLowSpec || theme === 'light') {
+    if (!sceneEnabled || reducedMotion || isLowSpec || theme === 'light') {
       setEnable3D(false);
       return;
     }
@@ -92,7 +93,7 @@ export function HeroSection({ theme }: HeroSectionProps) {
       cancelled = true;
       if (fallbackTimer !== null) window.clearTimeout(fallbackTimer);
     };
-  }, [reducedMotion, isLowSpec, theme]);
+  }, [sceneEnabled, reducedMotion, isLowSpec, theme]);
 
   const scrollTo = (id: string) => {
     const el = document.getElementById(id);
@@ -125,8 +126,8 @@ export function HeroSection({ theme }: HeroSectionProps) {
         className="animate-aurora-shift pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_75%_55%_at_70%_28%,rgba(146,114,255,0.16),transparent_65%),radial-gradient(ellipse_55%_45%_at_18%_72%,rgba(255,85,127,0.14),transparent_65%)]"
       />
 
-      {/* Lazy-Loaded Three.js Stage on Capable Devices */}
-      {enable3D && (
+      {/* Lazy-Loaded Three.js Stage on Capable Devices (starts after intro completes) */}
+      {sceneEnabled && enable3D && (
         <SectionErrorBoundary silentFallback={null}>
           <Suspense fallback={null}>
             <HeroScene3D />
