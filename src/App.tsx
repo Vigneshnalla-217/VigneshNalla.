@@ -28,6 +28,10 @@ const AskVigneshWidget = lazy(() =>
   import('./components/AskVigneshWidget').then((mod) => ({ default: mod.AskVigneshWidget }))
 );
 
+const MiddleShowcase3D = lazy(() =>
+  import('./components/MiddleShowcase3D').then((mod) => ({ default: mod.MiddleShowcase3D }))
+);
+
 export default function App() {
   const { reducedMotion } = useDeviceCapabilities();
 
@@ -186,6 +190,12 @@ export default function App() {
 
         <SectionErrorBoundary>
           <SkillsSection />
+        </SectionErrorBoundary>
+
+        <SectionErrorBoundary silentFallback={null}>
+          <Suspense fallback={null}>
+            <MiddleShowcase3D />
+          </Suspense>
         </SectionErrorBoundary>
 
         <SectionErrorBoundary>
