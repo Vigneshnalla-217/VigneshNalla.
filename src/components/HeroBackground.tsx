@@ -124,17 +124,20 @@ const builders: Record<HeroModel, (ctx: Ctx) => Built> = {
       group,
       tick(t) {
         const T = 3.2;
-        const k = Math.floor(t / T);
-        const f = (t % T) / T;
+        const safeT = Math.max(0, t);
+        const k = Math.floor(safeT / T);
+        const f = (safeT % T) / T;
         const e = f < 0.55 ? f / 0.55 : 1;
         const ee = e * e * (3 - 2 * e);
-        const A = shapes[k % 4];
-        const B = shapes[(k + 1) % 4];
+        const idxA = ((k % 4) + 4) % 4;
+        const idxB = (idxA + 1) % 4;
+        const A = shapes[idxA];
+        const B = shapes[idxB];
         const p = geo.attributes.position.array as Float32Array;
         for (let i = 0; i < p.length; i++) p[i] = A[i] + (B[i] - A[i]) * ee;
         geo.attributes.position.needsUpdate = true;
-        group.rotation.y = t * 0.3;
-        group.rotation.x = Math.sin(t * 0.2) * 0.3;
+        group.rotation.y = safeT * 0.3;
+        group.rotation.x = Math.sin(safeT * 0.2) * 0.3;
       },
     };
   },
@@ -209,19 +212,22 @@ const builders: Record<HeroModel, (ctx: Ctx) => Built> = {
       group,
       tick(t, dt) {
         const p = pg.attributes.position.array as Float32Array;
-        pulses.forEach((u, i) => {
-          u.t += dt * u.s;
-          if (u.t > 1) {
-            u.t = 0;
-            u.e = edges[Math.floor(Math.random() * edges.length)];
-          }
-          const a = nodes[u.e[0]];
-          const b = nodes[u.e[1]];
-          p[i * 3] = a.x + (b.x - a.x) * u.t;
-          p[i * 3 + 1] = a.y + (b.y - a.y) * u.t;
-          p[i * 3 + 2] = a.z + (b.z - a.z) * u.t;
-        });
-        pg.attributes.position.needsUpdate = true;
+        if (edges.length > 0) {
+          pulses.forEach((u, i) => {
+            u.t += dt * u.s;
+            if (u.t > 1) {
+              u.t = 0;
+              u.e = edges[Math.floor(Math.random() * edges.length)];
+            }
+            if (!u.e) return;
+            const a = nodes[u.e[0]];
+            const b = nodes[u.e[1]];
+            p[i * 3] = a.x + (b.x - a.x) * u.t;
+            p[i * 3 + 1] = a.y + (b.y - a.y) * u.t;
+            p[i * 3 + 2] = a.z + (b.z - a.z) * u.t;
+          });
+          pg.attributes.position.needsUpdate = true;
+        }
         const s = 1 + 0.025 * Math.sin(t * 1.5);
         group.scale.set(s, s, s);
         (core.material as THREE.PointsMaterial).size = 1.4 + 0.4 * Math.sin(t * 2);
@@ -520,7 +526,7 @@ export default function HeroBackground({ model = 'morph', className = '' }: Hero
     let time = 0;
     const loop = (now: number) => {
       raf = requestAnimationFrame(loop);
-      const dt = Math.min((now - last) / 1000, 0.05) * speed;
+      const dt = Math.max(0, Math.min((now - last) / 1000, 0.05)) * speed;
       last = now;
       if (!visible || document.hidden) return;
       time += dt;
