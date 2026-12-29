@@ -163,16 +163,16 @@ export function ContactSection() {
   };
 
   return (
-    <section id="contact" className="relative py-24 sm:py-32">
+    <section id="contact" className="relative py-20 sm:py-28">
       <div className="mx-auto max-w-6xl px-4 sm:px-8 2xl:max-w-7xl">
         <SectionHeader
-          index="05"
+          index="03"
           eyebrow="Contact"
           title={portfolioConfig.contact.heading}
           description={portfolioConfig.contact.subheading}
         />
 
-        <div className="mt-14 grid grid-cols-1 gap-8 lg:grid-cols-12">
+        <div className="mt-12 grid grid-cols-1 gap-8 lg:grid-cols-12 sm:mt-14">
           {/* Direct Channels Column */}
           <motion.div
             initial={reducedMotion ? false : { opacity: 0, y: 18 }}
@@ -191,7 +191,7 @@ export function ContactSection() {
               </p>
               <a
                 href={`mailto:${portfolioConfig.social.email}`}
-                className="mt-4 inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-gradient-to-r from-[#FF557F] to-[#C44D9E] px-5 py-2.5 text-xs font-semibold text-[#09070D] transition-all hover:brightness-110 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#FF557F]"
+                className="mt-4 inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-gradient-to-r from-[#FF557F] to-[#C44D9E] px-5 py-2.5 text-sm font-semibold text-[#09070D] transition-all hover:brightness-110 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#FF557F]"
               >
                 <Mail className="h-3.5 w-3.5" />
                 <span>Send Email</span>
@@ -210,7 +210,7 @@ export function ContactSection() {
                 href={portfolioConfig.social.githubUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="mt-4 inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-[#9272FF]/45 bg-[#9272FF]/12 px-5 py-2.5 text-xs font-semibold text-[var(--vn-ink)] transition-colors hover:bg-[#9272FF]/25 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#9272FF]"
+                className="mt-4 inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[#9272FF]/45 bg-[#9272FF]/12 px-5 py-2.5 text-sm font-semibold text-[var(--vn-ink)] transition-colors hover:bg-[#9272FF]/25 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#9272FF]"
               >
                 <Github className="h-3.5 w-3.5" />
                 <span>Visit GitHub</span>
@@ -230,7 +230,7 @@ export function ContactSection() {
                 href={portfolioConfig.social.instagramUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="mt-4 inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-[var(--vn-border)] bg-[var(--vn-canvas)] px-5 py-2.5 text-xs font-semibold text-[var(--vn-ink)] transition-colors hover:border-[#C44D9E]/60 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#C44D9E]"
+                className="mt-4 inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[var(--vn-border)] bg-[var(--vn-canvas)] px-5 py-2.5 text-sm font-semibold text-[var(--vn-ink)] transition-colors hover:border-[#C44D9E]/60 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#C44D9E]"
               >
                 <Instagram className="h-3.5 w-3.5 text-[#C44D9E]" />
                 <span>Follow Instagram</span>
@@ -333,7 +333,7 @@ export function ContactSection() {
                     setSubject(e.target.value);
                     if (fieldErrors.subject) setFieldErrors((p) => ({ ...p, subject: undefined }));
                   }}
-                  placeholder="Project idea, collaboration, or hello"
+                  placeholder="Partnership, studio inquiry, or hello"
                   className="mt-1.5 w-full rounded-xl border border-[var(--vn-border)] bg-[var(--vn-canvas)] px-4 py-3 text-base sm:text-sm text-[var(--vn-ink)] placeholder:text-[var(--vn-muted)]/60 focus:border-[#FF557F] focus:outline-none"
                 />
                 {fieldErrors.subject && (
@@ -396,7 +396,7 @@ export function ContactSection() {
                       <div className="mt-3 flex flex-wrap gap-3">
                         <a
                           href={buildMailtoHref()}
-                          className="inline-flex min-h-[40px] items-center gap-2 rounded-lg bg-[#FF557F] px-4 py-2 text-xs font-semibold text-[#09070D] hover:brightness-110 whitespace-nowrap shrink-0"
+                          className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#FF557F] px-4 py-2 text-xs font-semibold text-[#09070D] hover:brightness-110 whitespace-nowrap shrink-0"
                         >
                           <Mail className="h-3.5 w-3.5" />
                           <span>Open in Email App</span>
@@ -404,7 +404,7 @@ export function ContactSection() {
                         <button
                           type="button"
                           onClick={handleCopyDetails}
-                          className="inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-[var(--vn-border)] bg-[var(--vn-canvas)] px-4 py-2 text-xs font-medium text-[var(--vn-ink)] hover:border-[#9272FF]/50 whitespace-nowrap shrink-0"
+                          className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-[var(--vn-border)] bg-[var(--vn-canvas)] px-4 py-2 text-xs font-medium text-[var(--vn-ink)] hover:border-[#9272FF]/50 whitespace-nowrap shrink-0"
                         >
                           {copied ? (
                             <>

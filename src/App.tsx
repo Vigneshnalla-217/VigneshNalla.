@@ -1,20 +1,27 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { BackToTopButton } from './components/BackToTopButton';
 import { CinematicPreloader } from './components/CinematicPreloader';
-import { ContactSection } from './components/ContactSection';
 import { CustomCursor } from './components/CustomCursor';
 import { Footer } from './components/Footer';
-import { GallerySection } from './components/GallerySection';
 import { HeroSection } from './components/HeroSection';
 import { Navbar } from './components/Navbar';
 import { NotFoundView } from './components/NotFoundView';
 import { ScrollProgressBar } from './components/ScrollProgressBar';
 import { SectionErrorBoundary } from './components/SectionErrorBoundary';
-import { SkillsSection } from './components/SkillsSection';
-import { StorySection } from './components/StorySection';
-import { StudyHubSection } from './components/StudyHubSection';
 import { useDeviceCapabilities } from './hooks/useDeviceCapabilities';
 import { safeMatchMedia, safeStorageGet, safeStorageSet } from './utils/safeBrowser';
+
+const StorySection = lazy(() =>
+  import('./components/StorySection').then((mod) => ({ default: mod.StorySection }))
+);
+
+const GallerySection = lazy(() =>
+  import('./components/GallerySection').then((mod) => ({ default: mod.GallerySection }))
+);
+
+const ContactSection = lazy(() =>
+  import('./components/ContactSection').then((mod) => ({ default: mod.ContactSection }))
+);
 
 const OwnerAnalyticsModal = lazy(() =>
   import('./components/OwnerAnalyticsModal').then((mod) => ({ default: mod.OwnerAnalyticsModal }))
@@ -26,10 +33,6 @@ const CommandPalette = lazy(() =>
 
 const AskVigneshWidget = lazy(() =>
   import('./components/AskVigneshWidget').then((mod) => ({ default: mod.AskVigneshWidget }))
-);
-
-const MiddleShowcase3D = lazy(() =>
-  import('./components/MiddleShowcase3D').then((mod) => ({ default: mod.MiddleShowcase3D }))
 );
 
 export default function App() {
@@ -185,29 +188,21 @@ export default function App() {
         </SectionErrorBoundary>
 
         <SectionErrorBoundary>
-          <StorySection />
-        </SectionErrorBoundary>
-
-        <SectionErrorBoundary>
-          <SkillsSection />
-        </SectionErrorBoundary>
-
-        <SectionErrorBoundary silentFallback={null}>
-          <Suspense fallback={null}>
-            <MiddleShowcase3D />
+          <Suspense fallback={<div className="min-h-[420px]" aria-hidden="true" />}>
+            <StorySection />
           </Suspense>
         </SectionErrorBoundary>
 
         <SectionErrorBoundary>
-          <StudyHubSection onOpenAskVignesh={handleOpenAskVignesh} />
+          <Suspense fallback={<div className="min-h-[420px]" aria-hidden="true" />}>
+            <GallerySection />
+          </Suspense>
         </SectionErrorBoundary>
 
         <SectionErrorBoundary>
-          <GallerySection />
-        </SectionErrorBoundary>
-
-        <SectionErrorBoundary>
-          <ContactSection />
+          <Suspense fallback={<div className="min-h-[420px]" aria-hidden="true" />}>
+            <ContactSection />
+          </Suspense>
         </SectionErrorBoundary>
       </main>
 

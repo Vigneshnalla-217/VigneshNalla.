@@ -79,7 +79,7 @@ function shouldUseWebSearch(messages: ChatTurn[]): boolean {
     /^(hi|hello|hey|good\s+(morning|afternoon|evening)|thanks|thank you|ok|okay)[!.\s]*$/i.test(
       latest
     ) ||
-    /\b(who\s+(developed|built|created|made)\s+you|who\s+is\s+vignesh|vignesh\s+nalla|contact\s+vignesh|vignesh'?s\s+(skills|goals|education|portfolio|projects|email|github|instagram))\b/i.test(
+    /\b(who\s+(developed|built|created|made)\s+you|who\s+is\s+vignesh|vignesh\s+nalla|contact\s+vignesh|vignesh'?s\s+(founder|studio|story|gallery|contact|email|github|instagram|website))\b/i.test(
       latest
     )
   ) {

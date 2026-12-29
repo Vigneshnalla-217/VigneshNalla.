@@ -6,7 +6,7 @@ import { useDeviceCapabilities } from '../hooks/useDeviceCapabilities';
 
 export function Navbar() {
   const { reducedMotion } = useDeviceCapabilities();
-  const [activeSection, setActiveSection] = useState<string>('home');
+  const [activeSection, setActiveSection] = useState<string>('founder');
   const [scrolled, setScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -65,10 +65,10 @@ export function Navbar() {
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-8 px-4 sm:px-8 2xl:max-w-7xl">
         {/* Zone 1: Brand Wordmark */}
         <a
-          href="#home"
+          href="#founder"
           onClick={(e) => {
             e.preventDefault();
-            scrollToSection('home');
+            scrollToSection('founder');
           }}
           className="font-display text-lg font-extrabold tracking-tight text-[var(--vn-ink)] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#FF557F]"
         >
@@ -114,7 +114,7 @@ export function Navbar() {
               e.preventDefault();
               scrollToSection('contact');
             }}
-            className={`hidden md:inline-flex min-h-[40px] items-center justify-center rounded-lg px-4 py-2 text-sm font-semibold transition-all duration-150 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF557F] ${
+            className={`hidden md:inline-flex min-h-[44px] items-center justify-center rounded-lg px-4 py-2 text-sm font-semibold transition-all duration-150 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF557F] ${
               activeSection === 'contact'
                 ? 'bg-[#FF557F] text-[#09070D]'
                 : 'border border-[#FF557F]/45 bg-[#FF557F]/12 text-[var(--vn-ink)] hover:bg-[#FF557F] hover:text-[#09070D]'

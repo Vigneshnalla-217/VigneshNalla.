@@ -96,14 +96,14 @@ const MAX_MESSAGES_PER_THREAD = 40;
 const WELCOME_MESSAGE: ChatMessage = {
   id: 'welcome',
   role: 'assistant',
-  text: "Hi! I'm **Ask Vignesh**, developed by Vignesh. Ask me any question—**Maths, Physics, Chemistry, Biology diagrams, coding, or Vignesh Nalla's portfolio**—with unlimited question length.",
+  text: "Hi! I'm **Ask Vignesh**, developed by Vignesh. Ask me about **Vignesh Nalla**, **[YOUR STUDIO NAME]**, or how to get in touch.",
 };
 
 const STARTER_QUESTIONS = [
-  'Explain the structure of Heart',
+  'Who is Vignesh Nalla?',
   'Who developed you?',
-  "Explain Newton's laws simply",
-  'Help me learn Python',
+  'How can I contact Vignesh?',
+  'What is on this website?',
 ];
 
 function createEmptyThread(): ChatThread {

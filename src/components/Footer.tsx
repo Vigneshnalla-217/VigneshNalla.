@@ -64,7 +64,7 @@ export function Footer({ onOpenCommandPalette }: FooterProps) {
             <button
               type="button"
               onClick={onOpenCommandPalette}
-              className="inline-flex items-center gap-1.5 text-sm font-medium text-[var(--vn-muted)] transition-colors hover:text-[var(--vn-ink)] focus-visible:outline-2 focus-visible:outline-[#9272FF]"
+              className="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-medium text-[var(--vn-muted)] transition-colors hover:text-[var(--vn-ink)] focus-visible:outline-2 focus-visible:outline-[#9272FF]"
             >
               <Command className="h-4 w-4 text-[#9272FF]" />
               <span>Quick Menu</span>
@@ -76,7 +76,7 @@ export function Footer({ onOpenCommandPalette }: FooterProps) {
           <p>
             &copy; {year} {portfolioConfig.personal.displayName} · {portfolioConfig.brand.domain}
           </p>
-          <p>Intermediate 2nd Year · MPC · Python &amp; Java</p>
+          <p>{portfolioConfig.personal.title}</p>
         </div>
       </div>
     </footer>
