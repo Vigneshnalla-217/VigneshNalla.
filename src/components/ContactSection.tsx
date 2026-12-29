@@ -163,16 +163,16 @@ export function ContactSection() {
   };
 
   return (
-    <section id="contact" className="relative py-20 sm:py-28">
+    <section id="contact" className="relative py-24 sm:py-32">
       <div className="mx-auto max-w-6xl px-4 sm:px-8 2xl:max-w-7xl">
         <SectionHeader
-          index="03"
+          index="05"
           eyebrow="Contact"
           title={portfolioConfig.contact.heading}
           description={portfolioConfig.contact.subheading}
         />
 
-        <div className="mt-12 grid grid-cols-1 gap-8 lg:grid-cols-12 sm:mt-14">
+        <div className="mt-14 grid grid-cols-1 gap-8 lg:grid-cols-12">
           {/* Direct Channels Column */}
           <motion.div
             initial={reducedMotion ? false : { opacity: 0, y: 18 }}
@@ -333,7 +333,7 @@ export function ContactSection() {
                     setSubject(e.target.value);
                     if (fieldErrors.subject) setFieldErrors((p) => ({ ...p, subject: undefined }));
                   }}
-                  placeholder="Partnership, studio inquiry, or hello"
+                  placeholder="Project idea, collaboration, or hello"
                   className="mt-1.5 w-full rounded-xl border border-[var(--vn-border)] bg-[var(--vn-canvas)] px-4 py-3 text-base sm:text-sm text-[var(--vn-ink)] placeholder:text-[var(--vn-muted)]/60 focus:border-[#FF557F] focus:outline-none"
                 />
                 {fieldErrors.subject && (

@@ -361,7 +361,7 @@ export function CinematicPreloader({
                 transition={{ duration: 0.5, delay: 2.4, ease: REVEAL_EASE }}
                 className="mt-4 text-center font-mono text-[11px] sm:text-xs font-medium uppercase tracking-[0.26em] sm:tracking-[0.34em] text-[#A69EAC]"
               >
-                FOUNDER · [YOUR STUDIO NAME]
+                STUDENT · PYTHON · JAVA · AI
               </motion.p>
             </div>
           )}

@@ -76,7 +76,7 @@ export function Footer({ onOpenCommandPalette }: FooterProps) {
           <p>
             &copy; {year} {portfolioConfig.personal.displayName} · {portfolioConfig.brand.domain}
           </p>
-          <p>{portfolioConfig.personal.title}</p>
+          <p>Intermediate 2nd Year · MPC · Python &amp; Java</p>
         </div>
       </div>
     </footer>

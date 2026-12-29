@@ -6,7 +6,7 @@ import { useDeviceCapabilities } from '../hooks/useDeviceCapabilities';
 
 export function Navbar() {
   const { reducedMotion } = useDeviceCapabilities();
-  const [activeSection, setActiveSection] = useState<string>('founder');
+  const [activeSection, setActiveSection] = useState<string>('home');
   const [scrolled, setScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -65,10 +65,10 @@ export function Navbar() {
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-8 px-4 sm:px-8 2xl:max-w-7xl">
         {/* Zone 1: Brand Wordmark */}
         <a
-          href="#founder"
+          href="#home"
           onClick={(e) => {
             e.preventDefault();
-            scrollToSection('founder');
+            scrollToSection('home');
           }}
           className="font-display text-lg font-extrabold tracking-tight text-[var(--vn-ink)] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#FF557F]"
         >
